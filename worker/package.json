@@ -1,0 +1,20 @@
+{
+  "name": "gmod-ttt-loadingscreen-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker for the SuperSport1988 loading screen: Steam profiles, playtime, staff list.",
+  "scripts": {
+    "test": "npm run test:all && npm run test:core",
+    "test:all": "node --test --experimental-test-coverage \"--test-coverage-include=src/**/*.js\" --test-coverage-lines=80 --test-coverage-branches=80 --test-coverage-functions=80 \"test/*.test.js\"",
+    "test:core": "node --test --test-reporter=dot --experimental-test-coverage \"--test-coverage-include=src/core/**/*.js\" --test-coverage-lines=95 --test-coverage-branches=95 --test-coverage-functions=95 \"test/*.test.js\"",
+    "dev": "wrangler dev --local",
+    "migrate:local": "wrangler d1 migrations apply DB --local"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "wrangler": "4.173.1"
+  }
+}
