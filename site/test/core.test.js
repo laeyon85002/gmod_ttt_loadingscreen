@@ -18,15 +18,15 @@ test("progress starts at 0", function () {
   assert.strictEqual(Core.createProgress().value(), 0);
 });
 
-test("progress follows files with SetFilesTotal", function () {
-  assert.strictEqual(progress([["total", 100], ["needed", 100]]), 0);
-  assert.strictEqual(progress([["total", 100], ["needed", 50]]), 40);
-  assert.strictEqual(progress([["total", 100], ["needed", 0]]), 80);
+test("progress follows files from 25 to 85 percent with SetFilesTotal", function () {
+  assert.strictEqual(progress([["total", 100], ["needed", 100]]), 25);
+  assert.strictEqual(progress([["total", 100], ["needed", 50]]), 55);
+  assert.strictEqual(progress([["total", 100], ["needed", 0]]), 85);
 });
 
 test("progress without SetFilesTotal uses the first needed value as total", function () {
-  assert.strictEqual(progress([["needed", 200], ["needed", 100]]), 40);
-  assert.strictEqual(progress([["needed", 200], ["needed", 0]]), 80);
+  assert.strictEqual(progress([["needed", 200], ["needed", 100]]), 55);
+  assert.strictEqual(progress([["needed", 200], ["needed", 0]]), 85);
 });
 
 test("total 0 means no downloads and does not stall at 0 percent", function () {
@@ -35,16 +35,85 @@ test("total 0 means no downloads and does not stall at 0 percent", function () {
   assert.ok(progress([["needed", 0], ["status", "Starting Lua..."]]) > 0);
 });
 
-test("status steps raise to fixed minimums in order", function () {
+test("status steps raise to fixed minimums in GMod order", function () {
+  var retrieving = progress([["status", "Retrieving server info..."]]);
   var workshop = progress([["status", "Mounting Workshop addons"]]);
-  var lua = progress([["status", "Starting Lua..."]]);
+  var workshopDone = progress([["status", "Workshop Complete"]]);
   var sending = progress([["status", "Sending client info..."]]);
   var sent = progress([["status", "Client info sent!"]]);
-  assert.ok(workshop > 0);
-  assert.ok(workshop < lua);
-  assert.ok(lua < sending);
-  assert.ok(sending < sent);
-  assert.ok(sent < 100);
+  var lua = progress([["status", "Starting Lua..."]]);
+  assert.strictEqual(retrieving, 2);
+  assert.ok(workshop > retrieving && workshop < workshopDone);
+  assert.strictEqual(workshopDone, 20);
+  assert.strictEqual(sending, 22);
+  assert.strictEqual(sent, 25);
+  assert.ok(lua >= 90 && lua <= 95);
+});
+
+test("status detection ignores case, dots and extra spaces", function () {
+  var variants = ["client info sent", "CLIENT INFO SENT", "Client info sent.", "  Client   Info Sent!!"];
+  for (var i = 0; i < variants.length; i++) {
+    assert.strictEqual(progress([["status", variants[i]]]), 25, variants[i]);
+  }
+  assert.strictEqual(progress([["status", "sending client info"]]), 22);
+  assert.strictEqual(progress([["status", "STARTING LUA"]]), progress([["status", "Starting Lua..."]]));
+});
+
+test("workshop downloads with a count move between 3 and 20 percent", function () {
+  var a = progress([["status", "Downloading workshop addon 1/10"]]);
+  var b = progress([["status", "Downloading workshop addon 5/10"]]);
+  var c = progress([["status", "Downloading workshop addon 10/10"]]);
+  assert.ok(a >= 3 && a < b && b < c && c <= 20, [a, b, c].join(","));
+  assert.ok(progress([["status", "Downloading workshop addon 12/0"]]) <= 20);
+});
+
+function run(events) {
+  var p = Core.createProgress();
+  var values = [];
+  for (var i = 0; i < events.length; i++) {
+    var e = events[i];
+    if (e[0] === "total") p.setTotal(e[1]);
+    if (e[0] === "needed") p.setNeeded(e[1]);
+    if (e[0] === "status") p.setStatus(e[1]);
+    var v = p.value();
+    assert.ok(!isNaN(v) && v >= 0 && v <= 100, "value " + v);
+    if (values.length) assert.ok(v >= values[values.length - 1], "went back at step " + i + ": " + values.join(","));
+    values.push(v);
+  }
+  return values;
+}
+
+function filesEvents(total) {
+  var out = [["total", total]];
+  for (var n = total; n >= 0; n -= total / 4) out.push(["needed", n]);
+  return out;
+}
+
+test("files after Client info sent: the bar follows the files", function () {
+  var head = [
+    ["status", "Retrieving server info..."],
+    ["status", "Workshop Complete"],
+    ["status", "Sending client info..."],
+    ["status", "Client info sent!"]
+  ];
+  var values = run(head.concat(filesEvents(40), [["status", "Starting Lua..."]]));
+  var files = values.slice(head.length + 1, head.length + 6);
+  for (var i = 1; i < files.length; i++) assert.ok(files[i] > files[i - 1], "files rise: " + files.join(","));
+  assert.strictEqual(files[files.length - 1], 85);
+  assert.ok(values[values.length - 1] >= 90);
+});
+
+test("files before Client info sent: the bar follows the files and never drops", function () {
+  var head = [["status", "Retrieving server info..."], ["status", "Workshop Complete"]];
+  var values = run(head.concat(filesEvents(40), [
+    ["status", "Sending client info..."],
+    ["status", "Client info sent!"],
+    ["status", "Starting Lua..."]
+  ]));
+  var files = values.slice(head.length + 1, head.length + 6);
+  for (var i = 1; i < files.length; i++) assert.ok(files[i] > files[i - 1], "files rise: " + files.join(","));
+  assert.strictEqual(values[values.length - 2], 85);
+  assert.ok(values[values.length - 1] >= 90);
 });
 
 test("unknown status changes nothing", function () {
@@ -58,7 +127,7 @@ test("progress never goes backwards", function () {
   var a = p.value();
   p.setNeeded(60);
   assert.strictEqual(p.value(), a);
-  p.setStatus("Client info sent!");
+  p.setStatus("Starting Lua...");
   var b = p.value();
   p.setStatus("Mounting Workshop addons");
   p.setNeeded(90);
@@ -66,7 +135,7 @@ test("progress never goes backwards", function () {
 });
 
 test("progress is never NaN and stays within 0..100", function () {
-  var inputs = [undefined, null, NaN, "abc", -5, 1e9, "12"];
+  var inputs = [undefined, null, NaN, "abc", -5, 1e9, "12", "3/0", {}];
   for (var i = 0; i < inputs.length; i++) {
     var p = Core.createProgress();
     p.setTotal(inputs[i]);
@@ -83,7 +152,16 @@ test("progress is never NaN and stays within 0..100", function () {
 });
 
 test("needed larger than total is clamped", function () {
-  assert.strictEqual(progress([["total", 10], ["needed", 50]]), 0);
+  assert.strictEqual(progress([["total", 10], ["needed", 50]]), 25);
+});
+
+test("debugLine shows time, hook name and arguments", function () {
+  assert.strictEqual(Core.debugLine(1234, "SetStatusChanged", ["Client info sent!"]), "1.234 s SetStatusChanged(\"Client info sent!\")");
+  assert.strictEqual(Core.debugLine(0, "SetFilesNeeded", [12]), "0.000 s SetFilesNeeded(12)");
+  assert.strictEqual(Core.debugLine(65000, "X", [undefined, null, true]), "65.000 s X(undefined, null, true)");
+  var long = Core.debugLine(5, "DownloadingFile", [new Array(200).join("a")]);
+  assert.ok(long.length < 120, long);
+  assert.strictEqual(Core.debugLine(-3, "Y", []), "0.000 s Y()");
 });
 
 test("pickLanguage", function () {

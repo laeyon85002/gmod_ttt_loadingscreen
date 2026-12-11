@@ -334,27 +334,61 @@
       $("status").textContent = t.status_waiting;
       renderProgress();
     }
+    // Usual GMod order: server info, Workshop, client info, FastDL files, Lua.
     setInterval(function () {
       tick++;
-      if (phase === 0 && tick === 1) {
-        window.SetStatusChanged("Retrieving server info...");
-        window.SetFilesTotal(total);
-      } else if (phase === 0 && tick > 4) {
+      if (phase === 0) {
+        if (tick === 1) window.SetStatusChanged("Retrieving server info...");
+        if (tick === 3) window.SetStatusChanged("Workshop Complete");
+        if (tick === 5) window.SetStatusChanged("Sending client info...");
+        if (tick === 7) {
+          window.SetStatusChanged("Client info sent!");
+          window.SetFilesTotal(total);
+          phase = 1;
+        }
+      } else if (phase === 1) {
         needed = Math.max(0, needed - 4);
         window.SetFilesNeeded(needed);
         window.DownloadingFile(files[needed % files.length]);
-        if (needed === 0) { phase = 1; tick = 0; }
-      } else if (phase === 1) {
+        if (needed === 0) { phase = 2; tick = 0; }
+      } else {
         window.DownloadingFile("");
         if (tick === 2) window.SetStatusChanged("Starting Lua...");
-        if (tick === 6) window.SetStatusChanged("Sending client info...");
-        if (tick === 10) window.SetStatusChanged("Client info sent!");
-        if (tick === 30) restart();
+        if (tick === 20) restart();
       }
     }, 250);
   }
 
+  // ---------------------------------------------------------------- debug
+
+  // ?debug=1 lists every hook call with its time, so the real order of a connect can be read off.
+  var DEBUG_MAX_LINES = 400;
+
+  function startDebugLog() {
+    var started = new Date().getTime();
+    var box = document.createElement("ol");
+    box.className = "debuglog";
+    document.body.appendChild(box);
+    var names = ["GameDetails", "SetFilesTotal", "SetFilesNeeded", "DownloadingFile", "SetStatusChanged"];
+    for (var i = 0; i < names.length; i++) wrapHook(names[i]);
+
+    function wrapHook(name) {
+      var inner = window[name];
+      window[name] = function () {
+        if (box.childNodes.length < DEBUG_MAX_LINES) {
+          var line = document.createElement("li");
+          line.textContent = Core.debugLine(new Date().getTime() - started, name, Array.prototype.slice.call(arguments));
+          box.appendChild(line);
+          box.scrollTop = box.scrollHeight;
+        }
+        return inner.apply(window, arguments);
+      };
+    }
+  }
+
   // ---------------------------------------------------------------- start
+
+  if (query.debug === "1") startDebugLog();
 
   $("brandName").textContent = CONFIG.serverName;
   $("slogan").textContent = CONFIG.slogan;

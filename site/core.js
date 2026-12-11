@@ -2,7 +2,11 @@
 var Core = (function () {
   "use strict";
 
-  var FILES_SHARE = 80;
+  var FILES_FROM = 25;
+  var FILES_TO = 85;
+  var WORKSHOP_FROM = 3;
+  var WORKSHOP_TO = 20;
+  var DEBUG_ARG_MAX = 60;
   var PALETTE = ["#e2683c", "#c99a3a", "#6b4a3a", "#3c8fb0", "#7a3fd1", "#3f9a6b", "#b04a7c", "#5b6fd6"];
 
   function num(x) {
@@ -11,13 +15,37 @@ var Core = (function () {
     return isFinite(n) ? n : null;
   }
 
-  // Status text of GMod -> minimum percentage. The more specific text comes first.
+  // Status text of GMod (normalized: lower case, letters and digits only) -> minimum percentage.
+  // Usual order: server info, Workshop downloads, client info, FastDL files (25..85 %), Lua.
+  // FastDL files may also come before "Client info sent"; the bar then simply keeps its value.
+  // The more specific text comes first.
   var STATUS_STEPS = [
-    ["client info sent", 97],
-    ["sending client info", 92],
-    ["lua", 85],
-    ["workshop", 10]
+    ["client info sent", 25],
+    ["sending client info", 22],
+    ["workshop complete", 20],
+    ["starting lua", 90],
+    ["lua", 93],
+    ["workshop", WORKSHOP_FROM],
+    ["retrieving", 2]
   ];
+
+  function normalizeStatus(text) {
+    return String(text === null || text === undefined ? "" : text)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .replace(/^\s+|\s+$/g, "");
+  }
+
+  // "Downloading workshop addon 5/10" -> share between WORKSHOP_FROM and WORKSHOP_TO
+  function workshopCount(raw, s) {
+    if (!/workshop|addon|download/.test(s)) return 0;
+    var m = /(\d+)\s*\/\s*(\d+)/.exec(String(raw));
+    if (!m) return 0;
+    var done = Number(m[1]);
+    var all = Number(m[2]);
+    if (!(all > 0)) return 0;
+    return WORKSHOP_FROM + (WORKSHOP_TO - WORKSHOP_FROM) * Math.min(done / all, 1);
+  }
 
   function createProgress() {
     var total = null;
@@ -30,7 +58,7 @@ var Core = (function () {
       var t = total !== null ? total : firstNeeded;
       if (t === null || t <= 0 || needed === null) return 0;
       var done = (t - Math.min(Math.max(needed, 0), t)) / t;
-      return FILES_SHARE * done;
+      return FILES_FROM + (FILES_TO - FILES_FROM) * done;
     }
 
     return {
@@ -44,7 +72,8 @@ var Core = (function () {
         needed = n;
       },
       setStatus: function (text) {
-        var s = String(text === null || text === undefined ? "" : text).toLowerCase();
+        var s = normalizeStatus(text);
+        floor = Math.max(floor, workshopCount(text, s));
         for (var i = 0; i < STATUS_STEPS.length; i++) {
           if (s.indexOf(STATUS_STEPS[i][0]) !== -1) {
             floor = Math.max(floor, STATUS_STEPS[i][1]);
@@ -231,7 +260,24 @@ var Core = (function () {
     return n > 16 ? "long" : "";
   }
 
+  function debugArg(a) {
+    var s;
+    if (typeof a === "string") s = JSON.stringify(a);
+    else if (a === undefined) s = "undefined";
+    else s = String(a);
+    return s.length > DEBUG_ARG_MAX ? s.slice(0, DEBUG_ARG_MAX - 1) + "…" : s;
+  }
+
+  // One line of the ?debug=1 hook list: "1.234 s SetStatusChanged("Client info sent!")"
+  function debugLine(ms, name, args) {
+    var parts = [];
+    for (var i = 0; i < (args ? args.length : 0); i++) parts.push(debugArg(args[i]));
+    var secs = (Math.max(Number(ms) || 0, 0) / 1000).toFixed(3);
+    return secs + " s " + name + "(" + parts.join(", ") + ")";
+  }
+
   return {
+    debugLine: debugLine,
     mapSizeClass: mapSizeClass,
     createProgress: createProgress,
     pickLanguage: pickLanguage,
