@@ -12,6 +12,5 @@ send_metrics = false
 [[d1_databases]]
 binding = "DB"
 database_name = "loadingscreen"
-# Placeholder until `wrangler d1 create loadingscreen` (rollout step 3) prints the real id.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "afb98bd1-49d4-408d-a0ab-c51765c370a8"
 migrations_dir = "migrations"
