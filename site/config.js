@@ -1,7 +1,7 @@
 /* Settings of the loading screen. No secrets here: this file is public. */
 var CONFIG = {
   // Placeholder until the worker is deployed.
-  serviceUrl: "https://loadingscreen.example.workers.dev",
+  serviceUrl: "https://ls.klabz.de",
   serverName: "SuperSport1988",
   slogan: "Mislead, confuse, survive - or plainly spectacularly fail at the attempt.",
   rules: [

@@ -6,7 +6,9 @@
 name = "gmod-ttt-loadingscreen"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
-workers_dev = true
+workers_dev = false
+# Custom domain: the Cache API (negative cache for Steam lookups) works here, unlike on workers.dev.
+routes = [{ pattern = "ls.klabz.de", custom_domain = true }]
 send_metrics = false
 
 [[d1_databases]]
