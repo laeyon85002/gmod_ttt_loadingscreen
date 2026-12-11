@@ -12,6 +12,12 @@ local MAX_STAFF = 32
 local STAFF_RETRY_DELAY = 60
 local STAFF_MAX_RETRIES = 3
 
+-- ULX groups reported as the team; every other group (user, vip, ...) stays private.
+local STAFF_GROUPS = {
+	superadmin = true,
+	admin = true
+}
+
 local config = nil
 local pending = {} -- [steamid64] = buffered whole minutes
 local inflight = {} -- [steamid64] = minutes currently on the wire
@@ -153,7 +159,7 @@ local function BuildStaff()
 	for steamid, data in pairs(ULib.ucl.users) do
 		local group = istable(data) and data.group or nil
 
-		if isstring(group) and group ~= "user" and string.match(group, "^[a-z0-9_]+$") and #group <= 32 then
+		if isstring(group) and STAFF_GROUPS[group] then
 			local id = util.SteamIDTo64(steamid)
 
 			if id and id ~= "0" then
@@ -206,19 +212,36 @@ local function SendStaff(attempt)
 	end)
 end
 
+-- pending.json is a list [{"id": "<SteamID64>", "minutes": n}], never a table keyed by SteamID64:
+-- util.JSONToTable turns numeric string keys into numbers, and a SteamID64 does not fit a double.
 local function LoadPending()
 	if not file.Exists(PENDING_FILE, "DATA") then return end
 
-	local parsed = util.JSONToTable(file.Read(PENDING_FILE, "DATA") or "")
-	file.Delete(PENDING_FILE)
+	local parsed = util.JSONToTable(file.Read(PENDING_FILE, "DATA") or "", false, true)
 
-	if not istable(parsed) then return end
+	if not istable(parsed) then
+		-- Keep the file: the next ShutDown with minutes to save overwrites it.
+		Log("pending.json is unreadable, kept for inspection")
 
-	for id, minutes in pairs(parsed) do
+		return
+	end
+
+	local function Add(id, minutes)
 		if isstring(id) and isnumber(minutes) and string.match(id, "^7656119%d%d%d%d%d%d%d%d%d%d$") then
 			AddBuffered(id, math.floor(minutes))
 		end
 	end
+
+	for key, entry in pairs(parsed) do
+		if istable(entry) then
+			Add(entry.id, entry.minutes)
+		else
+			-- Older format {"<SteamID64>": n}: readable only because ignoreConversions keeps the keys as strings.
+			Add(key, entry)
+		end
+	end
+
+	file.Delete(PENDING_FILE)
 end
 
 local function SavePending()
@@ -243,10 +266,20 @@ local function SavePending()
 		out[id] = math.min((out[id] or 0) + minutes, MAX_BUFFER)
 	end
 
-	if next(out) == nil then return end
+	-- A list with the id as a string value; see LoadPending.
+	local list = {}
+
+	for id, minutes in pairs(out) do
+		list[#list + 1] = {
+			id = id,
+			minutes = minutes
+		}
+	end
+
+	if #list == 0 then return end
 
 	file.CreateDir(DATA_DIR)
-	file.Write(PENDING_FILE, util.TableToJSON(out))
+	file.Write(PENDING_FILE, util.TableToJSON(list))
 end
 
 hook.Add("PlayerInitialSpawn", "loadingscreen_report_start", function(ply)
