@@ -11,16 +11,24 @@ if git ls-files | grep -E '(^|/)\.dev\.vars$'; then
   fail=1
 fi
 
+# git grep: 0 = match, 1 = no match, >= 2 = error (which must not pass silently).
+check() {
+  local message=$1 pattern=$2 code
+  git grep -nE "$pattern" "${exclude[@]}"
+  code=$?
+  if [ "$code" -eq 0 ]; then
+    echo "::error::$message"
+    fail=1
+  elif [ "$code" -ge 2 ]; then
+    echo "::error::git grep failed (exit $code)"
+    fail=1
+  fi
+}
+
 # STEAM_API_KEY = "<32 hex>" (Steam Web API keys are 32 hex characters), with = or :
-if git grep -nE "STEAM_API_KEY[[:space:]]*[=:][[:space:]]*[\"']?[0-9A-Fa-f]{32}" "${exclude[@]}"; then
-  echo "::error::STEAM_API_KEY value found"
-  fail=1
-fi
+check "STEAM_API_KEY value found" "STEAM_API_KEY[[:space:]]*[=:][[:space:]]*[\"']?[0-9A-Fa-f]{32}"
 
 # 32-character hex blocks on their own (API keys, tokens)
-if git grep -nE '(^|[^0-9A-Fa-f])[0-9A-Fa-f]{32}([^0-9A-Fa-f]|$)' "${exclude[@]}"; then
-  echo "::error::32-character hex block found"
-  fail=1
-fi
+check "32-character hex block found" '(^|[^0-9A-Fa-f])[0-9A-Fa-f]{32}([^0-9A-Fa-f]|$)'
 
 exit $fail
