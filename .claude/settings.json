@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": [
+      "mcp__Blender",
+      "mcp__computer-use",
+      "mcp__claude-in-chrome",
+      "mcp__scheduled-tasks",
+      "mcp__mcp-registry",
+      "mcp__visualize"
+    ]
+  }
+}
