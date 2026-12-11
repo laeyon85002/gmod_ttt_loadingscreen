@@ -61,13 +61,17 @@ ohne sichtbare Texte und ohne ConVars.
 ## Schnittstelle Seite ↔ Dienst ↔ Server
 
 Fest vor dem Bau. Basis-URL `https://<worker>.workers.dev`, in `site/config.js` zunächst ein
-Platzhalter, nach dem Deploy die echte URL.
+Platzhalter, nach dem Deploy die echte URL. Der Dienst läuft unter der Custom Domain `ls.klabz.de`
+(`routes` in `wrangler.toml`): Die Cache API wirkt auf `workers.dev` nicht, dort bleibt nur der
+Speicher des Isolates.
 
 - `GET /v1/profiles?ids=<id>,<id>…` (1 bis 10 SteamID64, Muster `^7656119\d{10}$`, sonst `400`)
   → `200 {"profiles": {"<id>": {"name": "…", "avatar": "https://…_full.jpg"}}}`. Unbekannte IDs
-  fehlen. Je ID fragt der Dienst Steam höchstens einmal je Stunde: Treffer liegen in D1
-  (`fetched_at`), Fehltreffer eine Stunde im Cache API (kein D1-Schreiben). IDs einer Anfrage, die
-  erneuert werden müssen, gehen in **einem** GetPlayerSummaries-Aufruf.
+  fehlen. Je ID fragt der Dienst Steam höchstens einmal je Stunde: Treffer liegen eine Stunde im
+  Isolate-Speicher und im Cache API, in D1 (`fetched_at`) nur für IDs aus `players` oder `staff`
+  (Zufalls-IDs dürfen das Schreiblimit nicht aufbrauchen); Fehltreffer eine Stunde im Cache API
+  (kein D1-Schreiben). Schlägt das Schreiben fehl, kommen die Steam-Daten trotzdem. IDs einer
+  Anfrage, die erneuert werden müssen, gehen in **einem** GetPlayerSummaries-Aufruf.
 - `GET /v1/activity/<id>` → `200 {"totalMinutes": 2520, "lastSeen": "2026-12-09", "days": [28 Zahlen, Minuten je Tag, ältester zuerst, letzter = heute in Europe/Berlin]}`;
   unbekannt: `{"totalMinutes": 0, "lastSeen": null, "days": [0 …]}`.
 - `GET /v1/staff` → `200 {"staff": [{"id": "…", "group": "superadmin", "name": "…", "avatar": "…"}]}`
@@ -91,9 +95,12 @@ D1: `profiles(id PK, name, avatar, fetched_at)`, `activity(id, day, minutes, PK(
 ## Seite
 
 - Map und SteamID zuerst aus der URL (`?s=%s&m=%m`), danach aus `GameDetails`.
-- Fortschritt (A2) in `core.js`: Dateien zählen 0 bis 80 %; fehlt `SetFilesTotal`, gilt der erste
-  gemeldete `needed`-Wert als Gesamtzahl; `total = 0` heißt „keine Downloads“. Status-Schritte
-  (Workshop, Lua, „Sending client info“, „Client info sent“) heben auf feste Mindestwerte. Der Wert
+- Fortschritt (A2) in `core.js`, nach der üblichen GMod-Reihenfolge: „Retrieving“ 2 %, Workshop 3
+  bis 20 % („Workshop Complete“ 20), „Sending client info“ 22, „Client info sent“ 25, FastDL-Dateien
+  25 bis 85 % (kommen meist nach „Client info sent“, manchmal davor), Lua 90 bis 93. Fehlt
+  `SetFilesTotal`, gilt der erste gemeldete `needed`-Wert als Gesamtzahl; `total = 0` heißt „keine
+  Downloads“. Status-Texte werden ohne Groß/Klein und Satzzeichen erkannt; sie heben auf feste
+  Mindestwerte. `?debug=1` listet jeden Hook-Aufruf mit Zeit unten links. Der Wert
   fällt nie zurück und ist nie NaN.
 - Abrufe erst nach `load`, mit 3 s Zeitlimit. Fehler → Rückfall nach A7, ohne Meldung an den
   Spieler. Daten vom Dienst nur per `textContent` bzw. als `src` nach Prüfung auf `https://`, nie
@@ -118,9 +125,12 @@ D1: `profiles(id PK, name, avatar, fetched_at)`, `activity(id, day, minutes, PK(
   meldet es volle Minuten, der Rest bleibt je Spieler stehen. Beim Verlassen kommt die Zeit seit der
   letzten Meldung in den Puffer. Schlägt eine Meldung fehl, bleibt sie im Puffer (je Spieler auf 60
   Minuten gedeckelt). In `ShutDown` (auch bei jedem Mapwechsel) schreibt es Puffer und angefangene
-  Zeiten nach `data/loadingscreen/pending.json` und schickt sie nach dem nächsten Start mit.
+  Zeiten nach `data/loadingscreen/pending.json` und schickt sie nach dem nächsten Start mit. Format
+  ist eine Liste `[{"id": "<SteamID64>", "minutes": n}]`: `util.JSONToTable` macht aus Schlüsseln
+  Zahlen, eine SteamID64 als Schlüssel verlöre Stellen. Die Datei wird erst nach dem Einlesen gelöscht.
 - In `InitPostEntity` (also je Map einmal, nach dem ersten Tick) meldet es die Team-Liste aus
-  `ULib.ucl.users` (Gruppen ≠ `user`, SteamID per `util.SteamIDTo64`).
+  `ULib.ucl.users` (nur Gruppen aus `STAFF_GROUPS`: `superadmin`, `admin`; SteamID per
+  `util.SteamIDTo64`).
 
 ## Rollout (Reihenfolge, wer)
 
@@ -130,7 +140,7 @@ D1: `profiles(id PK, name, avatar, fetched_at)`, `activity(id, day, minutes, PK(
 3. Leon: Cloudflare-Konto, `npx wrangler login`; Claude: `wrangler d1 create`, Migration, Deploy,
    Worker-URL in `site/config.js`.
 4. Leon: Steam-Web-API-Schlüssel holen, `npx wrangler secret put STEAM_API_KEY` selbst eingeben,
-   `scripts/New-IngestToken.ps1 -ServerData <Pfad>` selbst starten.
+   `scripts/New-IngestToken.ps1 -ServerData <Pfad> -WorkerUrl https://ls.klabz.de` selbst starten.
 5. Claude: Addon-Symlink anlegen (auch in `gmod_ttt_devsetup/setup-symlinks.ps1`), `sv_loadingurl` in
    der lokalen `server.cfg` und in `gmod_ttt_devsetup` umstellen auf
    `https://laeyon85002.github.io/gmod_ttt_loadingscreen/?s=%s&m=%m`.
@@ -148,7 +158,9 @@ D1: `profiles(id PK, name, avatar, fetched_at)`, `activity(id, day, minutes, PK(
   Summieren doppelter IDs, Steam höchstens einmal je Stunde je ID auch für Fehltreffer, Tag über
   Mitternacht und Zeitumstellung). Lauf gegen `wrangler dev` mit lokaler D1.
 - CI: Tests, stylelint und eine Prüfung, dass weder `.dev.vars` noch etwas wie ein Schlüssel
-  (`STEAM_API_KEY=`, 32-stelliger Hex-Wert) eingecheckt ist.
+  (Name mit Wert aus 32 Hex-Zeichen, 32-stelliger Hex-Wert) eingecheckt ist, als
+  `scripts/check-secrets.sh` (lokal gleich aufrufbar). Pages bekommt nur Laufzeitdateien
+  (`scripts/collect-site.sh`).
 - `addon/`: glualint; nach dem Deploy Lauf auf dem lokalen Test-Server: Minuten und Team kommen an,
   ohne Config passiert nichts, `pending.json` überlebt einen Mapwechsel.
 - Rauchtest je Merge: `?demo=1` lädt ohne Konsolenfehler; `GET /v1/activity/<id>` antwortet.
