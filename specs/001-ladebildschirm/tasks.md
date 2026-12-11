@@ -29,3 +29,4 @@ Pakete verlassen: `cd site && npm ci && npm test` (inkl. stylelint), `cd worker 
 - Hintergründe nach Leons Auswahl nach `site/img/bg/` (1920 px, JPG ~85 %), Logo nach `site/img/logo.jpg`.
 - Review (Opus, frisch), Befunde in `review.md`.
 - Rollout nach Plan, Schritte 2 bis 6.
+- Nachweis Code-Befund 1 (nach Deploy, Test-Server): `pending.json` im alten Format (SteamID64 als Schlüssel) und im neuen (Liste) mit einer echten SteamID64 hinlegen, Server starten, in D1 die ID stellengenau und die Minuten prüfen. Alte Form vor der Korrektur hätte Minuten verloren.

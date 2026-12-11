@@ -1,0 +1,18 @@
+# Cloudflare Worker of the loading screen. No secrets here:
+#   npx wrangler secret put STEAM_API_KEY      (Leon, by hand)
+#   npx wrangler secret put INGEST_TOKEN       (scripts/New-IngestToken.ps1)
+# Local runs read both from worker/.dev.vars, which is git-ignored.
+
+name = "gmod-ttt-loadingscreen"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+# Custom domain: the Cache API (negative cache for Steam lookups) works here, unlike on workers.dev.
+routes = [{ pattern = "ls.klabz.de", custom_domain = true }]
+send_metrics = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "loadingscreen"
+database_id = "afb98bd1-49d4-408d-a0ab-c51765c370a8"
+migrations_dir = "migrations"
