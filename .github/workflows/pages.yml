@@ -1,0 +1,76 @@
+name: pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test site
+        working-directory: site
+        run: |
+          npm ci
+          npm test
+      - name: Test worker
+        working-directory: worker
+        run: |
+          npm ci
+          npm test
+
+  secrets-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No secrets in tracked files
+        run: |
+          set -u
+          fail=0
+          if git ls-files | grep -E '(^|/)\.dev\.vars$'; then
+            echo "::error::.dev.vars is tracked"
+            fail=1
+          fi
+          # STEAM_API_KEY= followed by a value (documentation may mention the bare name)
+          if git grep -nE 'STEAM_API_KEY[[:space:]]*=[[:space:]]*[^[:space:]"'"'"']' -- . ':!package-lock.json' ':!**/package-lock.json' ':!.github/workflows/pages.yml'; then
+            echo "::error::STEAM_API_KEY value found"
+            fail=1
+          fi
+          # 32-character hex blocks (API keys, tokens)
+          if git grep -nE '(^|[^0-9A-Fa-f])[0-9A-Fa-f]{32}([^0-9A-Fa-f]|$)' -- . ':!package-lock.json' ':!**/package-lock.json' ':!*.jpg' ':!*.png' ':!.github/workflows/pages.yml'; then
+            echo "::error::32-character hex block found"
+            fail=1
+          fi
+          exit $fail
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [test, secrets-check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
