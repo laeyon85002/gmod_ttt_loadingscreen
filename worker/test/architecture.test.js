@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, dirname, resolve, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
@@ -30,6 +30,14 @@ const adapterFiles = files(join(root, "adapters"));
 test("source tree has core and adapters", () => {
   assert.ok(coreFiles.length >= 5, "core files found");
   assert.ok(adapterFiles.length >= 4, "adapter files found");
+});
+
+// Coverage only counts modules that were loaded; importing all of them keeps an
+// untested file from slipping past the thresholds.
+test("every source module loads", async () => {
+  for (const f of files(root)) {
+    await import(pathToFileURL(f).href);
+  }
 });
 
 test("core imports only core modules", () => {

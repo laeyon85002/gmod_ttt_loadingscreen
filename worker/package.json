@@ -9,7 +9,8 @@
     "test:all": "node --test --experimental-test-coverage \"--test-coverage-include=src/**/*.js\" --test-coverage-lines=80 --test-coverage-branches=80 --test-coverage-functions=80 \"test/*.test.js\"",
     "test:core": "node --test --test-reporter=dot --experimental-test-coverage \"--test-coverage-include=src/core/**/*.js\" --test-coverage-lines=95 --test-coverage-branches=95 --test-coverage-functions=95 \"test/*.test.js\"",
     "dev": "wrangler dev --local",
-    "migrate:local": "wrangler d1 migrations apply DB --local"
+    "migrate:local": "wrangler d1 migrations apply DB --local",
+    "smoke": "node scripts/smoke.mjs"
   },
   "engines": {
     "node": ">=22.13"
