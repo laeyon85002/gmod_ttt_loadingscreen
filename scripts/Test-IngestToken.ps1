@@ -15,7 +15,7 @@ $root = Join-Path $TempRoot ([guid]::NewGuid().ToString('N'))
 try {
     # 1. Functions
     $env:LOADINGSCREEN_TOKEN_SCRIPT_TEST = '1'
-    . $script -ServerData $root
+    . $script -ServerData $root -WorkerUrl 'https://x.workers.dev'
     $env:LOADINGSCREEN_TOKEN_SCRIPT_TEST = $null
 
     $t1 = New-IngestTokenValue
@@ -40,15 +40,23 @@ try {
     Check 'script: token reached stdin and matches config' ($stdin -eq $cfg2.token -and $stdin.Length -eq 43)
     Check 'script: token not in output' (-not $out.Contains($cfg2.token))
 
-    # 3. Failing wrangler: no config, no token in error
+    # 3. Failing wrangler: no config, no token in error, exit code and a hint
     $data3 = Join-Path $root 'data3'
     [void][IO.Directory]::CreateDirectory($data3)
-    function npx { $input | Out-Null; $global:LASTEXITCODE = 1 }
+    function npx { $input | Out-Null; $global:LASTEXITCODE = 7 }
     $err = ''
-    try { & $script -ServerData $data3 -WorkerDir $root *>&1 | Out-Null } catch { $err = $_.Exception.Message }
+    try { & $script -ServerData $data3 -WorkerDir $root -WorkerUrl 'https://y.workers.dev' *>&1 | Out-Null } catch { $err = $_.Exception.Message }
     Check 'failure: throws' ($err -ne '')
     Check 'failure: no config written' (-not (Test-Path (Join-Path $data3 'loadingscreen/config.json')))
     Check 'failure: message has no token-like string' ($err -notmatch '[A-Za-z0-9_-]{43}')
+    Check 'failure: message names the wrangler exit code' ($err -match 'exit 7')
+    Check 'failure: message gives a hint' ($err -match 'wrangler login')
+
+    # 4. WorkerUrl is required (no placeholder default)
+    $param = (Get-Command $script).Parameters['WorkerUrl']
+    $mandatory = @($param.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.Mandatory }).Count -gt 0
+    Check 'WorkerUrl is mandatory' $mandatory
+    Check 'no REPLACE-ME placeholder in the script' (-not ((Get-Content -Raw $script) -match 'REPLACE-ME'))
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

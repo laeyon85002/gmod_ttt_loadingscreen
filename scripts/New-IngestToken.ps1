@@ -9,12 +9,12 @@
 .PARAMETER ServerData
   Path to the server's garrysmod/data folder.
 .PARAMETER WorkerUrl
-  Base URL of the deployed Worker (written to config.json).
+  Base URL of the deployed Worker (written to config.json), e.g. https://ls.klabz.de
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$ServerData,
-    [string]$WorkerUrl = 'https://REPLACE-ME.workers.dev',
+    [Parameter(Mandatory)][string]$WorkerUrl,
     [string]$WorkerDir = (Join-Path (Split-Path -Parent $PSScriptRoot) 'worker')
 )
 
@@ -44,7 +44,11 @@ function Set-WorkerSecret {
     Push-Location $WorkerDir
     try {
         $Token | npx wrangler secret put INGEST_TOKEN *> $null
-        if ($LASTEXITCODE -ne 0) { throw "wrangler secret put failed (exit $LASTEXITCODE)" }
+        # wrangler output stays hidden; the hint names what usually fails, never the token.
+        if ($LASTEXITCODE -ne 0) {
+            throw ("wrangler secret put failed (exit $LASTEXITCODE). Check 'npx wrangler login' and 'npx wrangler whoami' " +
+                "in $WorkerDir, and that the Worker in wrangler.toml is deployed.")
+        }
     } finally {
         Pop-Location
     }
