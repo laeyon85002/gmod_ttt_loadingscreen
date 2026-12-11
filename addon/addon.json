@@ -1,0 +1,6 @@
+{
+	"title": "Loadingscreen Report",
+	"type": "servercontent",
+	"tags": [ "fun" ],
+	"ignore": [ "*.psd", "*.vcproj", "*.svn*" ]
+}
