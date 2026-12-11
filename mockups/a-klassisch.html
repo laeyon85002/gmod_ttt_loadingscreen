@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Mockup A – Klassisch</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #e9e6f5;
+    background: #0b0f1d;
+  }
+  .bg {
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse at 20% 30%, rgba(122,63,209,.35), transparent 55%),
+      radial-gradient(ellipse at 80% 70%, rgba(40,120,90,.30), transparent 55%),
+      linear-gradient(135deg, #1b2a1f 0%, #23331f 40%, #1a1f2e 100%);
+    filter: saturate(1.1);
+  }
+  .bg::after { /* stands in for the GMod wallpaper / map screenshot */
+    content: "Hintergrundbild (GMod-Motiv oder Map-Screenshot)"; position: absolute; right: 24px; bottom: 16px;
+    font-size: 12px; color: rgba(255,255,255,.25);
+  }
+  .stage { position: relative; width: 100%; height: 100%; padding: 5vh 6vw; display: grid;
+    grid-template-columns: 1.3fr 1fr 1fr; grid-template-rows: auto 1fr auto; gap: 2.2vh 1.6vw; }
+  .card { background: rgba(14,18,36,.92); border-radius: 28px; padding: 3vh 1.8vw; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+  h2 { font-size: 1.35vw; font-weight: 600; margin-bottom: 2.2vh; }
+  .server { grid-column: 1; grid-row: 1; }
+  .server .name { font-size: 2vw; font-weight: 700; display: flex; align-items: center; gap: .8vw; }
+  .server .logo { width: 2.2vw; height: 2.2vw; border-radius: 6px; background: #7a3fd1; display: grid; place-items: center; font-size: 1.1vw; }
+  .server .slogan { margin-top: 1.2vh; font-size: .95vw; color: #bdb6d6; }
+  .server .facts { margin-top: 2.4vh; display: flex; gap: 1.6vw; }
+  .fact { font-size: .8vw; color: #9c95b8; } .fact b { display: block; font-size: 1.15vw; color: #fff; }
+  .row2 { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: 1fr 1.3fr; gap: 1.6vw; }
+  .player { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .avatar { width: 7vw; height: 7vw; border-radius: 50%; background: linear-gradient(135deg,#e2683c,#f3c14b);
+    position: relative; display: grid; place-items: center; font-size: 2.6vw; font-weight: 700; }
+  .avatar::after { content: ""; position: absolute; right: .3vw; bottom: .3vw; width: 1.1vw; height: 1.1vw; border-radius: 50%; background: #3ad07a; border: 3px solid #0e1224; }
+  .player .pname { margin-top: 2vh; font-size: 1.3vw; font-weight: 700; }
+  .player .pid { margin-top: .6vh; font-size: .75vw; color: #9c95b8; letter-spacing: .05em; }
+  .player .ptime { margin-top: 1.6vh; font-size: .85vw; color: #c9b8f2; }
+  .activity svg { width: 100%; height: 22vh; }
+  .activity .axis { font-size: .7vw; color: #9c95b8; display: flex; justify-content: space-between; margin-top: .6vh; }
+  .staff { grid-column: 2; grid-row: 1 / span 2; }
+  .person { display: flex; align-items: center; gap: 1vw; margin-bottom: 2.6vh; }
+  .pav { width: 3.4vw; height: 3.4vw; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 1.2vw; }
+  .person b { display: block; font-size: 1vw; } .person span { font-size: .85vw; color: #bdb6d6; }
+  .online { font-size: .7vw; color: #3ad07a; margin-left: auto; }
+  .rules { grid-column: 3; grid-row: 1 / span 2; }
+  .rule { display: flex; align-items: center; gap: 1.1vw; margin-bottom: 2.2vh; font-weight: 600; font-size: 1vw; }
+  .rule i { font-style: normal; flex: 0 0 3vw; height: 3vw; border-radius: 10px; background: #1d2240; color: #9d6cf0; display: grid; place-items: center; font-size: 1.3vw; }
+  .progress { grid-column: 1 / span 3; grid-row: 3; }
+  .bar { height: 6vh; border-radius: 3vh; background: rgba(14,18,36,.92); padding: .7vh; position: relative; }
+  .fill { height: 100%; border-radius: 2.6vh; background: linear-gradient(90deg,#6b33c9,#8f55ee); width: 0; transition: width .3s; }
+  .status { margin-top: 1.4vh; display: flex; justify-content: space-between; font-size: .85vw; color: #cfc8e8; }
+  .status .file { color: #8d86a8; font-family: Consolas, monospace; }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="stage">
+  <section class="card server">
+    <div class="name"><span class="logo">★</span><span id="servername">SuperSport1988</span></div>
+    <div class="slogan">Mislead, confuse, survive – or plainly spectacularly fail at the attempt.</div>
+    <div class="facts">
+      <div class="fact">Map<b id="map">ttt_talsperre</b></div>
+      <div class="fact">Modus<b>TTT2</b></div>
+      <div class="fact">Plätze<b id="maxp">16</b></div>
+    </div>
+  </section>
+
+  <div class="row2">
+    <section class="card player">
+      <div class="avatar">E</div>
+      <div class="pname">iTz_ElKay</div>
+      <div class="pid">76561198149155655</div>
+      <div class="ptime">42 h auf diesem Server</div>
+    </section>
+    <section class="card activity">
+      <h2>Deine Aktivität</h2>
+      <svg viewBox="0 0 300 120" preserveAspectRatio="none">
+        <line x1="0" y1="20" x2="300" y2="20" stroke="#232948"/>
+        <line x1="0" y1="65" x2="300" y2="65" stroke="#232948"/>
+        <line x1="0" y1="110" x2="300" y2="110" stroke="#232948"/>
+        <path d="M0,110 C10,60 20,100 30,108 S50,70 60,95 S80,110 95,108 S115,50 125,70 S140,110 150,100 S165,15 172,30 S180,110 190,95 S205,50 215,75 S235,40 245,70 S265,20 275,50 L300,40"
+              fill="none" stroke="#8f55ee" stroke-width="4" stroke-linecap="round"/>
+      </svg>
+      <div class="axis"><span>20. Nov</span><span>27. Nov</span><span>4. Dez</span><span>11. Dez</span></div>
+    </section>
+  </div>
+
+  <section class="card staff">
+    <h2>Unser Team</h2>
+    <div class="person"><div class="pav" style="background:#e2683c">E</div><div><b>iTz_ElKay</b><span>Gründer</span></div><span class="online">● online</span></div>
+    <div class="person"><div class="pav" style="background:#c99a3a">S</div><div><b>SafeLose</b><span>Admin</span></div></div>
+    <div class="person"><div class="pav" style="background:#6b4a3a">D</div><div><b>Descent</b><span>Admin</span></div></div>
+  </section>
+
+  <section class="card rules">
+    <h2>Unsere Regeln</h2>
+    <div class="rule"><i>1</i>Melons are delicious.</div>
+    <div class="rule"><i>2</i>Why is he dancing?</div>
+    <div class="rule"><i>3</i>Elevators, stairs and doorbusters.</div>
+    <div class="rule"><i>4</i>Wtf happened to..?</div>
+    <div class="rule"><i>5</i>Omg, what are you doing Micha..?</div>
+  </section>
+
+  <div class="progress">
+    <div class="bar"><div class="fill" id="fill"></div></div>
+    <div class="status"><span id="status">Lade Dateien …</span><span class="file" id="file"></span></div>
+  </div>
+</div>
+<script>
+  // Simulated GMod loading hooks for the mockup
+  var total = 140, needed = 140;
+  var names = ["materials/talsperre/beton_01.vtf","models/props/turbine.mdl","sound/ttt/alarm.wav","maps/ttt_talsperre.bsp"];
+  setInterval(function () {
+    needed = needed > 0 ? needed - 3 : total;
+    var p = Math.max(0, Math.min(1, (total - needed) / total));
+    document.getElementById("fill").style.width = (p * 100) + "%";
+    document.getElementById("status").textContent = needed > 0 ? "Lade Dateien … " + (total - needed) + " von " + total : "Sende Client-Info …";
+    document.getElementById("file").textContent = needed > 0 ? names[needed % names.length] : "";
+  }, 250);
+</script>
+</body>
+</html>

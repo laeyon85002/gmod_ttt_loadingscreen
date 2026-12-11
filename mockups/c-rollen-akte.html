@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Mockup C – Rollen-Akte</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body { font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #ececec; background: #0d0d10; }
+  :root { --inno: #2fb35a; --tra: #d23b3b; --det: #2f6fd6; }
+  .bg { position: fixed; inset: 0; background:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.015) 0 2px, transparent 2px 14px),
+      radial-gradient(ellipse at 50% 0%, #2a1416 0%, #0d0d10 60%); }
+  .stripe { position: fixed; left: 0; right: 0; top: 0; height: .8vh; background: linear-gradient(90deg, var(--inno) 0 33.3%, var(--tra) 33.3% 66.6%, var(--det) 66.6%); }
+  .head { position: absolute; top: 5vh; left: 5vw; right: 5vw; display: flex; justify-content: space-between; align-items: flex-end; }
+  .title { font-size: 3vw; font-weight: 800; letter-spacing: .02em; }
+  .title small { display: block; font-size: .95vw; font-weight: 400; color: #aaa; margin-top: .8vh; max-width: 40vw; }
+  .mapbox { text-align: right; } .mapbox span { font-size: .8vw; letter-spacing: .3em; color: #888; text-transform: uppercase; }
+  .mapbox b { display: block; font-size: 2vw; margin-top: .4vh; } .mapbox i { font-style: normal; font-size: .85vw; color: #aaa; }
+
+  .grid { position: absolute; top: 20vh; left: 5vw; right: 5vw; bottom: 17vh; display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 1.6vw; }
+  .panel { background: #16161b; border: 1px solid #26262e; border-radius: 6px; padding: 3vh 1.6vw; position: relative; }
+  .panel h2 { font-size: .85vw; letter-spacing: .25em; text-transform: uppercase; color: #999; margin-bottom: 2.4vh; }
+  .panel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 6px 0 0 6px; }
+  .p1::before { background: var(--det); } .p2::before { background: var(--inno); } .p3::before { background: var(--tra); }
+
+  .id { display: flex; gap: 1.4vw; align-items: center; }
+  .avatar { width: 6.4vw; height: 6.4vw; border-radius: 6px; background: linear-gradient(135deg,#e2683c,#f3c14b); display: grid; place-items: center; font-size: 2.4vw; font-weight: 700; border: 3px solid #2a2a33; }
+  .id b { font-size: 1.4vw; } .id span { display: block; font-size: .75vw; color: #888; margin-top: .4vh; font-family: Consolas, monospace; }
+  .stats { margin-top: 3vh; display: grid; grid-template-columns: repeat(3,1fr); gap: .8vw; }
+  .s { background: #1e1e25; border-radius: 4px; padding: 1.4vh .8vw; } .s b { display: block; font-size: 1.6vw; }
+  .s span { font-size: .72vw; color: #999; }
+  .s.i b { color: var(--inno); } .s.t b { color: var(--tra); } .s.d b { color: var(--det); }
+  .bars { margin-top: 3vh; display: flex; align-items: flex-end; gap: .35vw; height: 11vh; }
+  .bars div { flex: 1; background: #3a3a46; border-radius: 2px 2px 0 0; }
+  .bars div.hi { background: var(--tra); }
+  .barlbl { font-size: .7vw; color: #888; margin-top: .8vh; display: flex; justify-content: space-between; }
+
+  .person { display: flex; align-items: center; gap: 1vw; padding: 1.6vh 0; border-bottom: 1px solid #23232b; }
+  .person:last-child { border: 0; }
+  .pav { width: 3vw; height: 3vw; border-radius: 4px; display: grid; place-items: center; font-weight: 700; }
+  .person b { font-size: 1vw; display: block; } .person span { font-size: .78vw; color: #999; }
+  .badge { margin-left: auto; font-size: .68vw; padding: .4vh .6vw; border-radius: 3px; background: rgba(47,111,214,.2); color: #7fa8f0; letter-spacing: .1em; }
+  .badge.f { background: rgba(210,59,59,.2); color: #f08080; }
+
+  ol { list-style: none; counter-reset: r; }
+  li { counter-increment: r; display: flex; gap: 1vw; align-items: baseline; padding: 1.3vh 0; font-size: 1vw; font-weight: 600; }
+  li::before { content: "§" counter(r); color: var(--tra); font-weight: 800; font-size: 1.1vw; min-width: 2vw; }
+
+  .foot { position: absolute; left: 5vw; right: 5vw; bottom: 5vh; }
+  .track { height: 2.2vh; background: #1a1a20; border: 1px solid #2a2a33; border-radius: 3px; overflow: hidden; }
+  .fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--inno), var(--det) 50%, var(--tra)); background-size: 100vw 100%; transition: width .3s; }
+  .line { margin-top: 1.2vh; display: flex; justify-content: space-between; font-size: .85vw; color: #bbb; }
+  .line .file { font-family: Consolas, monospace; color: #777; }
+</style>
+</head>
+<body>
+<div class="bg"></div><div class="stripe"></div>
+
+<div class="head">
+  <div class="title">SuperSport1988<small>Mislead, confuse, survive – or plainly spectacularly fail at the attempt.</small></div>
+  <div class="mapbox"><span>Einsatzort</span><b>ttt_talsperre</b><i>TTT2 · 16 Plätze</i></div>
+</div>
+
+<div class="grid">
+  <section class="panel p1">
+    <h2>Personalakte</h2>
+    <div class="id"><div class="avatar">E</div><div><b>iTz_ElKay</b><span>76561198149155655</span></div></div>
+    <div class="stats">
+      <div class="s i"><b>34</b><span>als Unschuldiger</span></div>
+      <div class="s t"><b>9</b><span>als Traitor</span></div>
+      <div class="s d"><b>5</b><span>als Detektiv</span></div>
+    </div>
+    <div class="bars">
+      <div style="height:20%"></div><div style="height:45%"></div><div style="height:10%"></div><div style="height:0"></div>
+      <div style="height:30%"></div><div style="height:60%"></div><div style="height:35%"></div><div style="height:15%"></div>
+      <div style="height:80%" class="hi"></div><div style="height:40%"></div><div style="height:25%"></div><div style="height:55%"></div>
+      <div style="height:70%"></div><div style="height:20%"></div>
+    </div>
+    <div class="barlbl"><span>vor 14 Tagen</span><span>Spielzeit je Tag</span><span>heute</span></div>
+  </section>
+
+  <section class="panel p2">
+    <h2>Dienststelle</h2>
+    <div class="person"><div class="pav" style="background:#e2683c">E</div><div><b>iTz_ElKay</b><span>Gründer</span></div><span class="badge f">GRÜNDER</span></div>
+    <div class="person"><div class="pav" style="background:#c99a3a">S</div><div><b>SafeLose</b><span>Admin</span></div><span class="badge">ADMIN</span></div>
+    <div class="person"><div class="pav" style="background:#6b4a3a">D</div><div><b>Descent</b><span>Admin</span></div><span class="badge">ADMIN</span></div>
+  </section>
+
+  <section class="panel p3">
+    <h2>Dienstvorschrift</h2>
+    <ol>
+      <li>Melons are delicious.</li>
+      <li>Why is he dancing?</li>
+      <li>Elevators, stairs and doorbusters.</li>
+      <li>Wtf happened to..?</li>
+      <li>Omg, what are you doing Micha..?</li>
+    </ol>
+  </section>
+</div>
+
+<div class="foot">
+  <div class="track"><div class="fill" id="fill"></div></div>
+  <div class="line"><span id="status">Lade Dateien …</span><span class="file" id="file"></span></div>
+</div>
+
+<script>
+  var total = 140, needed = 140, names = ["materials/talsperre/beton_01.vtf","models/props/turbine.mdl","sound/ttt/alarm.wav"];
+  setInterval(function () {
+    needed = needed > 0 ? needed - 3 : total;
+    var p = Math.max(0, (total - needed) / total);
+    document.getElementById("fill").style.width = (p * 100) + "%";
+    document.getElementById("status").textContent = needed > 0 ? "Lade Dateien … " + (total - needed) + " von " + total + " (" + Math.round(p * 100) + " %)" : "Sende Client-Info …";
+    document.getElementById("file").textContent = needed > 0 ? names[needed % names.length] : "";
+  }, 250);
+</script>
+</body>
+</html>
