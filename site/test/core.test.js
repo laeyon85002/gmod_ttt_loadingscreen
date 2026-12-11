@@ -182,6 +182,7 @@ test("initials", function () {
   assert.strictEqual(Core.initials(""), "?");
   assert.strictEqual(Core.initials(null), "?");
   assert.strictEqual(Core.initials("_"), "_");
+  assert.strictEqual(Core.initials("😀 smile"), "😀");
 });
 
 test("colorFor is stable and from the palette", function () {
@@ -250,6 +251,13 @@ test("normalizeActivity validates the service answer", function () {
   assert.strictEqual(Core.normalizeActivity({ totalMinutes: "a" }), null);
   assert.strictEqual(Core.normalizeActivity({ totalMinutes: 5, days: "no" }).days.length, 0);
   assert.strictEqual(Core.normalizeActivity({ totalMinutes: 5, lastSeen: 7 }).lastSeen, null);
+});
+
+test("mapSizeClass", function () {
+  assert.strictEqual(Core.mapSizeClass("ttt_talsperre"), "");
+  assert.strictEqual(Core.mapSizeClass("ttt_minecraft_b5_final"), "long");
+  assert.strictEqual(Core.mapSizeClass("ttt_some_really_long_map_name_v2_final"), "xlong");
+  assert.strictEqual(Core.mapSizeClass(null), "");
 });
 
 test("shortFileName shortens long paths from the left", function () {

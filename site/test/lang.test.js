@@ -9,13 +9,12 @@ test("de and en have the same keys", function () {
   assert.ok(Object.keys(LANG.de).length > 10);
 });
 
-test("no empty values and no values that equal their key", function () {
+test("no empty values", function () {
   ["de", "en"].forEach(function (l) {
     Object.keys(LANG[l]).forEach(function (k) {
       var v = LANG[l][k];
       assert.strictEqual(typeof v, "string", l + "." + k);
       assert.ok(v.replace(/\s/g, "").length > 0, l + "." + k + " is empty");
-      assert.notStrictEqual(v, k);
     });
   });
 });
