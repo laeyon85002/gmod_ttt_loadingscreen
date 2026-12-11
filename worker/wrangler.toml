@@ -1,0 +1,17 @@
+# Cloudflare Worker of the loading screen. No secrets here:
+#   npx wrangler secret put STEAM_API_KEY      (Leon, by hand)
+#   npx wrangler secret put INGEST_TOKEN       (scripts/New-IngestToken.ps1)
+# Local runs read both from worker/.dev.vars, which is git-ignored.
+
+name = "gmod-ttt-loadingscreen"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+send_metrics = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "loadingscreen"
+# Placeholder until `wrangler d1 create loadingscreen` (rollout step 3) prints the real id.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
