@@ -14,10 +14,15 @@ export function createDb(d1) {
       return new Map(results.map((r) => [r.id, r]));
     },
 
+    /**
+     * Stores profiles only for ids that are players or staff (A11): requests with random ids
+     * must not use up the daily D1 write limit. Rows of other ids write nothing.
+     */
     async upsertProfiles(rows) {
       if (rows.length === 0) return;
       const stmt = d1.prepare(
-        "INSERT INTO profiles (id, name, avatar, fetched_at) VALUES (?, ?, ?, ?) " +
+        "INSERT INTO profiles (id, name, avatar, fetched_at) SELECT ?1, ?2, ?3, ?4 " +
+          "WHERE EXISTS (SELECT 1 FROM players WHERE id = ?1) OR EXISTS (SELECT 1 FROM staff WHERE id = ?1) " +
           "ON CONFLICT(id) DO UPDATE SET name = excluded.name, avatar = excluded.avatar, fetched_at = excluded.fetched_at",
       );
       await d1.batch(rows.map((r) => stmt.bind(r.id, r.name, r.avatar, r.fetched_at)));

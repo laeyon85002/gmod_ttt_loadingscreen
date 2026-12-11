@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createSteam } from "../src/adapters/steam.js";
-import { createMissCache, MISS_MEMORY_LIMIT } from "../src/adapters/cache.js";
+import { createMissCache, createProfileCache, MISS_MEMORY_LIMIT, PROFILE_MEMORY_LIMIT } from "../src/adapters/cache.js";
 import { now } from "../src/adapters/clock.js";
 import { sha256 } from "../src/adapters/crypto.js";
 import { createDb } from "../src/adapters/db.js";
@@ -101,6 +101,71 @@ test("miss cache reads the Cache API when memory has no entry", async () => {
   await createMissCache({ memory: new Map(), cache, now: clock.now }).add([A]);
   const fresh = createMissCache({ memory: new Map(), cache, now: clock.now });
   assert.deepEqual([...(await fresh.lookup([A, B]))], [A]);
+});
+
+test("profile cache: memory, Cache API for a new isolate, expiry after an hour", async () => {
+  const clock = createClock("2026-12-11T00:00:00Z");
+  const cache = createFakeCache(clock);
+  const row = { id: A, name: "Ann", avatar: null, fetched_at: clock.now() };
+  await createProfileCache({ memory: new Map(), cache, now: clock.now }).add([row]);
+  const fresh = createProfileCache({ memory: new Map(), cache, now: clock.now });
+  assert.deepEqual([...(await fresh.lookup([A, B]))], [[A, row]]);
+  clock.advance(3600 * 1000);
+  assert.equal((await fresh.lookup([A])).size, 0);
+});
+
+test("profile cache: works on memory alone and when the Cache API throws or holds junk", async () => {
+  const clock = createClock("2026-12-11T00:00:00Z");
+  const row = { id: A, name: "Ann", avatar: "https://a", fetched_at: clock.now() };
+  const alone = createProfileCache({ memory: new Map(), cache: null, now: clock.now });
+  await alone.add([]);
+  await alone.add([row]);
+  assert.equal((await alone.lookup([A])).get(A).name, "Ann");
+  const broken = {
+    match: async () => {
+      throw new Error("cache down");
+    },
+    put: async () => {
+      throw new Error("cache down");
+    },
+  };
+  const b = createProfileCache({ memory: new Map(), cache: broken, now: clock.now });
+  await b.add([row]);
+  assert.equal((await b.lookup([A, B])).size, 1);
+  const junk = { match: async (k) => new Response(k.endsWith(A) ? '{"id":"x"}' : "{no json"), put: async () => {} };
+  assert.equal((await createProfileCache({ memory: new Map(), cache: junk, now: clock.now }).lookup([A, B])).size, 0);
+  // An already expired row is kept out of the Cache API.
+  const old = { ...row, id: B, fetched_at: clock.now() - 3600 * 1000 };
+  const c = createFakeCache(clock);
+  await createProfileCache({ memory: new Map(), cache: c, now: clock.now }).add([old]);
+  assert.equal(c.ops.put, 0);
+});
+
+test("profile cache memory is bounded", async () => {
+  const clock = createClock("2026-12-11T00:00:00Z");
+  const memory = new Map();
+  const pc = createProfileCache({ memory, cache: null, now: clock.now });
+  const rows = Array.from({ length: PROFILE_MEMORY_LIMIT + 50 }, (_, i) => ({
+    id: "7656119" + String(i).padStart(10, "0"),
+    name: "n",
+    avatar: null,
+    fetched_at: clock.now(),
+  }));
+  for (let i = 0; i < rows.length; i += 10) await pc.add(rows.slice(i, i + 10));
+  assert.ok(memory.size <= PROFILE_MEMORY_LIMIT);
+});
+
+test("db adapter: profiles are stored only for players and staff", async () => {
+  const t = createTestD1();
+  const db = createDb(t.d1);
+  await db.applyIngest({ today: "2026-12-11", players: [{ id: A, minutes: 5 }], staff: null });
+  await db.upsertProfiles([
+    { id: A, name: "Ann", avatar: null, fetched_at: 1 },
+    { id: B, name: "Ben", avatar: null, fetched_at: 1 },
+  ]);
+  assert.deepEqual([...(await db.getProfiles([A, B])).keys()], [A]);
+  await db.upsertProfiles([{ id: A, name: "Ann 2", avatar: "https://a", fetched_at: 2 }]);
+  assert.deepEqual((await db.getProfiles([A])).get(A), { id: A, name: "Ann 2", avatar: "https://a", fetched_at: 2 });
 });
 
 test("db adapter: empty lookups and empty upserts do not query", async () => {

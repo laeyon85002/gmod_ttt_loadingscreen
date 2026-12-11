@@ -55,13 +55,16 @@ async function readBody(request, max) {
 }
 
 /**
- * deps: { db, steam, missCache, now, sha256, ingestToken }
+ * deps: { db, steam, missCache, profileCache, now, sha256, ingestToken }
  * -> async (Request) => Response
  */
-export function createApp({ db, steam, missCache, now, sha256, ingestToken }) {
+export function createApp({ db, steam, missCache, profileCache, now, sha256, ingestToken }) {
   async function loadProfiles(ids) {
     const t = now();
     const stored = await db.getProfiles(ids);
+    // Profiles of ids that are neither players nor staff live only in the profile cache (A11).
+    const cached = await profileCache.lookup(ids.filter((id) => !isFresh(stored.get(id), t)));
+    for (const [id, row] of cached) stored.set(id, row);
     const missed = await missCache.lookup(ids.filter((id) => !isFresh(stored.get(id), t)));
     const plan = planProfiles({ ids, stored, missed, now: t });
     if (plan.refresh.length === 0) return plan.profiles;
@@ -72,7 +75,12 @@ export function createApp({ db, steam, missCache, now, sha256, ingestToken }) {
       players = null; // reason stays inside the worker
     }
     const merged = mergeSteamResult({ refresh: plan.refresh, players, now: t });
-    await db.upsertProfiles(merged.upserts);
+    await profileCache.add(merged.upserts);
+    try {
+      await db.upsertProfiles(merged.upserts);
+    } catch {
+      // e.g. daily write limit reached: the Steam data is still delivered and cached
+    }
     await missCache.add(merged.misses);
     return { ...plan.profiles, ...merged.profiles };
   }

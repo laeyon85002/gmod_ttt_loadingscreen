@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { createApp } from "../src/app.js";
 import { createDb } from "../src/adapters/db.js";
 import { createSteam } from "../src/adapters/steam.js";
-import { createMissCache } from "../src/adapters/cache.js";
+import { createMissCache, createProfileCache } from "../src/adapters/cache.js";
 import { createTestD1, createClock, createFakeCache, createFakeSteam } from "./helpers/fakes.js";
 
 const TOKEN = "test-ingest-token-0123456789abcdef";
@@ -29,19 +29,22 @@ function setup({ known, steamKey = STEAM_KEY, ingestToken = TOKEN, start = "2026
   );
   const cache = createFakeCache(clock);
   let memory = new Map();
+  let profileMemory = new Map();
   const build = () =>
     createApp({
       db: createDb(t.d1),
       steam: createSteam({ fetchFn: steam.fetchFn, apiKey: steamKey }),
       missCache: createMissCache({ memory, cache, now: clock.now }),
+      profileCache: createProfileCache({ memory: profileMemory, cache, now: clock.now }),
       now: clock.now,
       sha256,
       ingestToken,
     });
   const ctx = { clock, t, steam, cache, app: build() };
-  // Simulates a fresh isolate: the in-memory miss list is gone, the Cache API stays.
+  // Simulates a fresh isolate: the in-memory caches are gone, the Cache API stays.
   ctx.restartIsolate = () => {
     memory = new Map();
+    profileMemory = new Map();
     ctx.app = build();
   };
   ctx.get = (path) => ctx.app(new Request("https://worker.test" + path));
@@ -364,8 +367,44 @@ test("profiles: Steam failures give empty profiles, no crash, and count as one c
   }
 });
 
+test("profiles: ids that never played are served but not written to D1 (A11)", async () => {
+  const s = setup();
+  const p = await json(await s.get(`/v1/profiles?ids=${A},${B}`));
+  assert.equal(p.profiles[A].name, "Ann");
+  assert.equal(s.t.db.prepare("SELECT COUNT(*) AS n FROM profiles").get().n, 0, "no D1 rows for strangers");
+  s.clock.advance(HOUR - 60 * 1000);
+  await s.get(`/v1/profiles?ids=${A},${B}`);
+  assert.equal(s.steam.calls.length, 1, "served from isolate memory within the hour");
+  s.restartIsolate();
+  const q = await json(await s.get(`/v1/profiles?ids=${A}`));
+  assert.equal(s.steam.calls.length, 1, "served from the Cache API in a new isolate");
+  assert.deepEqual(q.profiles[A], { name: "Ann", avatar: "https://avatars.example/a_full.jpg" });
+  s.clock.advance(60 * 1000);
+  await s.get(`/v1/profiles?ids=${A}`);
+  assert.equal(s.steam.calls.length, 2, "refreshed after the hour");
+});
+
+test("profiles: only players and staff are stored in D1", async () => {
+  const s = setup();
+  await s.ingest({ players: [{ id: A, minutes: 5 }], staff: [{ id: B, group: "admin" }] });
+  await s.get(`/v1/profiles?ids=${A},${B},${C}`);
+  const ids = s.t.db.prepare("SELECT id FROM profiles ORDER BY id").all().map((r) => r.id);
+  assert.deepEqual(ids, [A, B]);
+});
+
+test("profiles: a failing profile write still delivers the Steam data", async () => {
+  const s = setup();
+  await s.ingest({ players: [{ id: A, minutes: 5 }] });
+  // Simulates the exhausted daily write limit: reads work, writes fail.
+  s.t.db.exec("CREATE TRIGGER no_writes BEFORE INSERT ON profiles BEGIN SELECT RAISE(FAIL, 'limit'); END;");
+  const res = await s.get(`/v1/profiles?ids=${A}`);
+  assert.equal(res.status, 200);
+  assert.equal((await json(res)).profiles[A].name, "Ann");
+});
+
 test("profiles: a stale profile is served when the refresh fails", async () => {
   const s = setup();
+  await s.ingest({ players: [{ id: A, minutes: 5 }] });
   await s.get(`/v1/profiles?ids=${A}`);
   s.clock.advance(2 * HOUR);
   s.steam.setMode("403");
