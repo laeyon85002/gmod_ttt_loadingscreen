@@ -80,8 +80,11 @@ export function createApp({ db, steam, missCache, profileCache, answers, now, sh
   async function loadProfiles(ids) {
     const t = now();
     const stored = await db.getProfiles(ids);
+    // Ids with a D1 row are refreshed there; keeping them out of the profile cache saves a Cache API call
+    // per id (a Worker invocation may make only 50 subrequests, code review C6).
+    const inD1 = new Set(stored.keys());
     // Profiles of ids that are neither players nor staff live only in the profile cache (A11).
-    const cached = await profileCache.lookup(ids.filter((id) => !isFresh(stored.get(id), t)));
+    const cached = await profileCache.lookup(ids.filter((id) => !inD1.has(id) && !isFresh(stored.get(id), t)));
     for (const [id, row] of cached) stored.set(id, row);
     const missed = await missCache.lookup(ids.filter((id) => !isFresh(stored.get(id), t)));
     const plan = planProfiles({ ids, stored, missed, now: t });
@@ -93,12 +96,14 @@ export function createApp({ db, steam, missCache, profileCache, answers, now, sh
       players = null; // reason stays inside the worker
     }
     const merged = mergeSteamResult({ refresh: plan.refresh, players, now: t });
-    await profileCache.add(merged.upserts);
+    let written = true;
     try {
       await db.upsertProfiles(merged.upserts);
     } catch {
       // e.g. daily write limit reached: the Steam data is still delivered and cached
+      written = false;
     }
+    await profileCache.add(written ? merged.upserts.filter((u) => !inD1.has(u.id)) : merged.upserts);
     await missCache.add(merged.misses);
     return { ...plan.profiles, ...merged.profiles };
   }
