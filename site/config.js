@@ -110,7 +110,27 @@ var CONFIG = {
   fadeTextMs: 400,
   // At most this many places in the online list (four rows of five).
   onlineMax: 20,
-  requestTimeoutMs: 3000
+  requestTimeoutMs: 3000,
+  // Waiting music: damping times the GMod music volume, fadeMs for switching on and off. Credits: audio/CREDITS.md.
+  music: {
+    damping: 0.3,
+    fadeMs: 500,
+    storageKey: "loadingscreen.music",
+    tracks: [
+      { file: "audio/bossa-nova.ogg", title: "Bossa Nova", artist: "Joth", license: "CC0" },
+      { file: "audio/two-left-socks.ogg", title: "Two Left Socks", artist: "congusbongus", license: "CC0" },
+      { file: "audio/sleepy.ogg", title: "Sleepy", artist: "congusbongus", license: "CC BY 4.0" },
+      { file: "audio/local-forecast-elevator.ogg", title: "Local Forecast – Elevator", artist: "Kevin MacLeod", license: "CC BY 4.0" },
+      { file: "audio/lobby-time.ogg", title: "Lobby Time", artist: "Kevin MacLeod", license: "CC BY 4.0" },
+      { file: "audio/monkeys-spinning-monkeys.ogg", title: "Monkeys Spinning Monkeys", artist: "Kevin MacLeod", license: "CC BY 4.0" },
+      { file: "audio/fluffing-a-duck.ogg", title: "Fluffing a Duck", artist: "Kevin MacLeod", license: "CC BY 4.0" },
+      { file: "audio/sneaky-snitch.ogg", title: "Sneaky Snitch", artist: "Kevin MacLeod", license: "CC BY 4.0" },
+      { file: "audio/pixel-peeker-polka.ogg", title: "Pixel Peeker Polka (faster)", artist: "Kevin MacLeod", license: "CC BY 4.0" },
+      { file: "audio/samba-isobel.ogg", title: "Samba Isobel", artist: "Kevin MacLeod", license: "CC BY 4.0" },
+      { file: "audio/jaunty-gumption.ogg", title: "Jaunty Gumption", artist: "Kevin MacLeod", license: "CC BY 4.0" },
+      { file: "audio/carefree.ogg", title: "Carefree", artist: "Kevin MacLeod", license: "CC BY 4.0" }
+    ]
+  }
 };
 
 if (typeof module !== "undefined" && module.exports) {

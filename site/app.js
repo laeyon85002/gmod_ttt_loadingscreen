@@ -136,6 +136,50 @@
     sayings.set(sayingTexts());
     renderMe();
     rebuildFacts();
+    renderMusic();
+  }
+
+  // ---------------------------------------------------------------- waiting music
+
+  var music = null;
+
+  function renderMusic() {
+    if (!music) return;
+    var s = music.state();
+    var text = s.blocked ? t.music_blocked : !s.on ? t.music_off : s.title;
+    var label = s.blocked ? t.music_blocked : s.on ? t.music_label_off : t.music_label_on;
+    var btn = $("musicBtn");
+    btn.className = "musicbtn" + (s.on && !s.blocked ? "" : " off");
+    btn.setAttribute("aria-pressed", s.on && !s.blocked ? "true" : "false");
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("title", label);
+    $("musicTitle").textContent = text;
+    $("musicTitle").setAttribute("title", text);
+    show("musicTitle", text !== "");
+  }
+
+  function startMusic() {
+    var storage = null;
+    try {
+      storage = window.localStorage;
+    } catch (e) {
+      storage = null;
+    }
+    var audio = new Audio();
+    music = Core.createMusicPlayer({
+      audio: audio,
+      tracks: CONFIG.music.tracks,
+      store: Core.createMusicStore(storage, CONFIG.music.storageKey),
+      damping: CONFIG.music.damping,
+      fadeMs: CONFIG.music.fadeMs,
+      forceOff: query.music === "0",
+      onChange: renderMusic
+    });
+    // Without GameDetails (browser, demo) the volume counts as 0.5.
+    music.setVolume(undefined);
+    $("musicBtn").addEventListener("click", function () { music.toggle(); }, false);
+    music.start();
+    renderMusic();
   }
 
   function setLanguage(value) {
@@ -163,6 +207,7 @@
 
   window.GameDetails = function (servername, serverurl, mapname, maxplayers, steamid, gamemode, volume, language) {
     if (language) setLanguage(language);
+    if (music && volume !== undefined && volume !== null) music.setVolume(volume);
     if (mapname) {
       setMap(mapname, true);
       if (loaded) fetchMap();
@@ -644,6 +689,7 @@
   if (query.m) setMap(query.m, true); else setMap(CONFIG.serverName, false);
   applyLanguage();
   startBackgrounds();
+  startMusic();
   renderProgress();
   window.addEventListener("resize", scheduleLayout, false);
   if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(layout);

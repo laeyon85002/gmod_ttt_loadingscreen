@@ -469,6 +469,188 @@ var Core = (function () {
     };
   }
 
+  // ---------------------------------------------------------------- waiting music
+
+  // Index of the next track: random, never the one just played (last, -1 for none).
+  function pickTrack(n, rnd, last) {
+    if (!(n > 0)) return -1;
+    if (n === 1) return 0;
+    if (typeof last !== "number" || last < 0 || last >= n) return Math.min(Math.floor(rnd() * n), n - 1);
+    var k = Math.min(Math.floor(rnd() * (n - 1)), n - 2);
+    return k >= last ? k + 1 : k;
+  }
+
+  function clamp01(v) {
+    return v < 0 ? 0 : v > 1 ? 1 : v;
+  }
+
+  // Volume of the music: the player's GMod music volume (0..1) times the damping. Unknown volume counts as 0.5.
+  function musicVolume(volume, damping) {
+    var v = volume === undefined || volume === null || volume === "" ? NaN : Number(volume);
+    if (!isFinite(v)) v = 0.5;
+    var d = typeof damping === "number" && isFinite(damping) ? damping : 0.3;
+    return clamp01(clamp01(v) * d);
+  }
+
+  function musicTitle(track) {
+    if (!track) return "";
+    return track.title + " – " + track.artist;
+  }
+
+  // The saved on/off choice. Anything that goes wrong with the storage means "on" and no error.
+  function createMusicStore(storage, key) {
+    return {
+      isOn: function () {
+        try {
+          return storage.getItem(key) !== "off";
+        } catch (e) {
+          return true;
+        }
+      },
+      set: function (on) {
+        try {
+          storage.setItem(key, on ? "on" : "off");
+        } catch (e) {
+          // the choice is lost, the page goes on
+        }
+      }
+    };
+  }
+
+  // Plays the tracks one after the other. audio is an Audio element (or a stand-in in tests), timers is { set, clear }.
+  // o: audio, tracks, rnd, store, damping, fadeMs, timers, forceOff, onChange(state)
+  function createMusicPlayer(o) {
+    var audio = o.audio;
+    var tracks = o.tracks || [];
+    var rnd = o.rnd || Math.random;
+    var fadeMs = typeof o.fadeMs === "number" ? o.fadeMs : 500;
+    var timers = o.timers || {
+      set: function (fn, ms) { return setTimeout(fn, ms); },
+      clear: function (id) { clearTimeout(id); }
+    };
+    var on = false;
+    var blocked = false;
+    var playing = false;
+    var current = -1;
+    var level = musicVolume(undefined, o.damping);
+    var fadeId = null;
+
+    function state() {
+      return { on: on, blocked: blocked, title: current >= 0 ? musicTitle(tracks[current]) : "" };
+    }
+
+    function notify() {
+      if (typeof o.onChange === "function") o.onChange(state());
+    }
+
+    function stopFade() {
+      if (fadeId !== null) {
+        timers.clear(fadeId);
+        fadeId = null;
+      }
+    }
+
+    function fade(to, done) {
+      stopFade();
+      var steps = 10;
+      var from = audio.volume;
+      var i = 0;
+      function step() {
+        i++;
+        if (i >= steps) {
+          fadeId = null;
+          audio.volume = to;
+          if (done) done();
+        } else {
+          audio.volume = clamp01(from + (to - from) * i / steps);
+          fadeId = timers.set(step, fadeMs / steps);
+        }
+      }
+      fadeId = timers.set(step, fadeMs / steps);
+    }
+
+    function fail() {
+      playing = false;
+      if (!on) return;
+      blocked = true;
+      notify();
+    }
+
+    function callPlay() {
+      playing = true;
+      var result;
+      try {
+        result = audio.play();
+      } catch (e) {
+        fail();
+        return;
+      }
+      if (result && typeof result.then === "function") result.then(null, fail);
+    }
+
+    function playNew(volume) {
+      current = pickTrack(tracks.length, rnd, current);
+      audio.preload = "none";
+      audio.src = tracks[current].file;
+      audio.volume = volume;
+      callPlay();
+    }
+
+    audio.onended = function () {
+      if (!on) return;
+      playNew(level);
+      notify();
+    };
+
+    return {
+      state: state,
+      start: function () {
+        if (!tracks.length) return;
+        if (o.forceOff || !o.store.isOn()) {
+          notify();
+          return;
+        }
+        on = true;
+        playNew(level);
+        notify();
+      },
+      toggle: function () {
+        if (!tracks.length) return;
+        if (on && blocked) {
+          blocked = false;
+          if (current < 0) playNew(level);
+          else callPlay();
+          notify();
+          return;
+        }
+        if (on) {
+          on = false;
+          o.store.set(false);
+          notify();
+          fade(0, function () {
+            audio.pause();
+            playing = false;
+          });
+          return;
+        }
+        on = true;
+        blocked = false;
+        o.store.set(true);
+        if (current < 0) playNew(0);
+        else if (!playing) {
+          audio.volume = 0;
+          callPlay();
+        }
+        fade(level);
+        notify();
+      },
+      setVolume: function (v) {
+        level = musicVolume(v, o.damping);
+        if (on && fadeId === null) audio.volume = level;
+      }
+    };
+  }
+
   function normalizeActivity(data) {
     if (!data || typeof data !== "object" || typeof data.totalMinutes !== "number" || !isFinite(data.totalMinutes)) {
       return null;
@@ -544,6 +726,11 @@ var Core = (function () {
     onlineSlots: onlineSlots,
     onlineView: onlineView,
     createShuffle: createShuffle,
+    pickTrack: pickTrack,
+    musicVolume: musicVolume,
+    musicTitle: musicTitle,
+    createMusicStore: createMusicStore,
+    createMusicPlayer: createMusicPlayer,
     normalizeActivity: normalizeActivity,
     shortFileName: shortFileName
   };
