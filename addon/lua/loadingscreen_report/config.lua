@@ -50,7 +50,9 @@ return function(ctx)
 			return
 		end
 
-		HTTP({
+		-- HTTP() answers false when the request cannot even be started; then neither callback ever runs,
+		-- so the caller is told at once as for a failed request.
+		local started = HTTP({
 			url = ctx.config.url .. "/v1/ingest",
 			method = "POST",
 			body = body,
@@ -65,5 +67,9 @@ return function(ctx)
 				onDone(0)
 			end
 		})
+
+		if not started then
+			onDone(0)
+		end
 	end
 end

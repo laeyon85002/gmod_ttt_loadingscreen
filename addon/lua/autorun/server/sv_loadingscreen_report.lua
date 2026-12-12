@@ -18,7 +18,7 @@ local ctx = {
 	shutdown = {}
 }
 
-for _, name in ipairs({"config", "minutes", "staff", "counters", "distance", "extras", "online", "names"}) do
+for _, name in ipairs({"config", "minutes", "staff", "counters", "distance", "extras", "online", "names", "roles"}) do
 	include("loadingscreen_report/" .. name .. ".lua")(ctx)
 end
 

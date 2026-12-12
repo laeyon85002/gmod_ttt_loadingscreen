@@ -25,7 +25,12 @@ local LIMITS = {
 	weaponName = 48,
 	displayName = 64,
 	stepUnits = 600, -- longest accepted step per second (11.4 m)
-	stepHeight = 64
+	stepHeight = 64,
+	roles = 64, -- Spec 005: roles per report
+	roleName = 32,
+	roleTeam = 32,
+	roleLabel = 32, -- display name de or en
+	mode = 16 -- game mode name
 }
 
 M.LIMITS = LIMITS
@@ -943,6 +948,349 @@ function M.importExtras(state, parsed)
 			end
 		end
 	end
+end
+
+---------------------------------------------------------------------------------------------------
+-- Roles (Spec 005, plan "Server-Addon" and "Gemeinsame Grenzen")
+
+local ROLE_PATTERN_BAD = "[^a-z0-9_]"
+local GRAY = {91, 94, 99}
+-- Base roles come first in a report and stay when the list is cut.
+local ROLE_RANK = {
+	innocent = 1,
+	detective = 2,
+	traitor = 3
+}
+
+-- ^[a-z0-9_]{1,32}$ without the utf8 library.
+function M.validRoleName(s)
+	return type(s) == "string" and #s >= 1 and #s <= LIMITS.roleName and not string.find(s, ROLE_PATTERN_BAD)
+end
+
+-- The team as sent: lower case, same pattern as a role name; nil for anything else.
+function M.roleTeam(s)
+	if type(s) ~= "string" then return nil end
+
+	local lowered = string.lower(s)
+	if #lowered < 1 or #lowered > LIMITS.roleTeam or string.find(lowered, ROLE_PATTERN_BAD) then return nil end
+
+	return lowered
+end
+
+local function isNumber(v)
+	return type(v) == "number" and v == v
+end
+
+local function channel(v)
+	return math.floor(math.min(255, math.max(0, v)) + 0.5)
+end
+
+-- {r, g, b} as three whole numbers 0 to 255; gray when one of them is not a number.
+function M.roleColor(r, g, b)
+	if not (isNumber(r) and isNumber(g) and isNumber(b)) then return {GRAY[1], GRAY[2], GRAY[3]} end
+
+	return {channel(r), channel(g), channel(b)}
+end
+
+-- Which roles are on, as a list of names in the order of `entries`. An entry is
+-- { name, selectable, base } (base = name of the base role or nil). Rules in this order:
+-- invalid name or none: out; innocent and traitor: always in; new roles off: only the detective, and
+-- only if selectable; otherwise selectable must be true; a sub role of a base role other than
+-- innocent or traitor needs that base role to be in. The second result counts the roles that would
+-- be on but fall away for their invalid name (a role that is off anyway is not counted).
+function M.activeRoles(entries, newRolesEnabled)
+	local out, badNames = {}, 0
+	if type(entries) ~= "table" then return out, badNames end
+
+	local seen, passed, order = {}, {}, {}
+
+	for _, e in ipairs(entries) do
+		if type(e) == "table" and type(e.name) == "string" and not M.validRoleName(e.name) then
+			if e.selectable == true and newRolesEnabled ~= false then
+				badNames = badNames + 1
+			end
+		elseif type(e) == "table" and M.validRoleName(e.name) and e.name ~= "none" and not seen[e.name] then
+			seen[e.name] = true
+			local name = e.name
+			local ok
+
+			if name == "innocent" or name == "traitor" then
+				ok = true
+			elseif newRolesEnabled == false then
+				ok = name == "detective" and e.selectable == true
+			else
+				ok = e.selectable == true
+			end
+
+			if ok then
+				passed[name] = true
+				order[#order + 1] = e
+			end
+		end
+	end
+
+	for _, e in ipairs(order) do
+		local base = e.base
+
+		if base == nil or base == "innocent" or base == "traitor" or passed[base] then
+			out[#out + 1] = e.name
+		end
+	end
+
+	return out, badNames
+end
+
+-- Name to display name from the text of a language file (never run it). Forms:
+-- L[roles.<UPPER>.name], L[<UPPER>.name], L.<name>, L["<name>"] (also with '; spaces inside the
+-- brackets are fine), the value in quotes without backslash, followed by a comment or by ";" and
+-- the next assignment of the line. Block comments and long strings are skipped first. The first
+-- hit per name wins. `known` is a set of role names (or a list of them).
+local function langValue(rest)
+	local quote = string.sub(rest, 1, 1)
+	if quote ~= '"' and quote ~= "'" then return nil end
+
+	local close = string.find(rest, quote, 2, true)
+	if not close then return nil end
+
+	local value = string.sub(rest, 2, close - 1)
+	if value == "" or string.find(value, "\\", 1, true) then return nil end
+
+	-- Behind the value: nothing, a comment, or ";" and then the next statement of the line.
+	local tail = string.sub(rest, close + 1)
+	local more = string.match(tail, "^%s*;%s*(.*)$")
+	if more then return value, more end
+
+	if string.match(tail, "^%s*$") or string.match(tail, "^%s*%-%-") then return value, "" end
+
+	return nil
+end
+
+local function langKey(line)
+	local key, rest = string.match(line, "^L%[%s*roles%.([A-Za-z0-9_]+)%.name%s*%]%s*=%s*(.*)$")
+	if key then return string.lower(key), rest end
+
+	key, rest = string.match(line, "^L%[%s*([A-Za-z0-9_]+)%.name%s*%]%s*=%s*(.*)$")
+	if key then return string.lower(key), rest end
+
+	key, rest = string.match(line, "^L%.([A-Za-z0-9_]+)%s*=%s*(.*)$")
+	if key then return key, rest end
+
+	local _
+	_, key, rest = string.match(line, "^L%[%s*([\"'])([A-Za-z0-9_]+)%1%s*%]%s*=%s*(.*)$")
+	if key then return key, rest end
+
+	return nil
+end
+
+-- The end of a quoted string that starts at `start` (a quote): its closing quote, or the last
+-- character before the end of the line when it never closes.
+local function quotedEnd(text, start)
+	local quote, i, n = string.sub(text, start, start), start + 1, #text
+
+	while i <= n do
+		local c = string.sub(text, i, i)
+
+		if c == "\\" then
+			i = i + 2
+		elseif c == quote then
+			return i
+		elseif c == "\n" then
+			return i - 1
+		else
+			i = i + 1
+		end
+	end
+
+	return n
+end
+
+-- The text without block comments and long strings (they are code that never runs as a name), so
+-- that the line by line reading does not see what stands inside them. Quoted strings and line
+-- comments stay as they are; a long string becomes " 0 ", a block comment a space.
+local function stripLong(text)
+	local out, i, n = {}, 1, #text
+
+	while i <= n do
+		local s = string.find(text, "[\"'%-%[]", i)
+
+		if not s then
+			out[#out + 1] = string.sub(text, i)
+
+			break
+		end
+
+		out[#out + 1] = string.sub(text, i, s - 1)
+		local c = string.sub(text, s, s)
+		local stop = s
+
+		if c == '"' or c == "'" then
+			stop = quotedEnd(text, s)
+			out[#out + 1] = string.sub(text, s, stop)
+		elseif c == "-" then
+			local eq, after
+
+			if string.sub(text, s + 1, s + 1) == "-" then
+				eq, after = string.match(text, "^%[(=*)%[()", s + 2)
+			end
+
+			if eq then
+				local _, closeAt = string.find(text, "]" .. eq .. "]", after, true)
+				stop = closeAt or n
+				out[#out + 1] = " "
+			elseif string.sub(text, s + 1, s + 1) == "-" then
+				stop = (string.find(text, "\n", s, true) or n + 1) - 1
+				out[#out + 1] = string.sub(text, s, stop)
+			else
+				out[#out + 1] = "-"
+			end
+		else
+			local eq, after = string.match(text, "^%[(=*)%[()", s)
+
+			if eq then
+				local _, closeAt = string.find(text, "]" .. eq .. "]", after, true)
+				stop = closeAt or n
+				out[#out + 1] = " 0 "
+			else
+				out[#out + 1] = "["
+			end
+		end
+
+		i = stop + 1
+	end
+
+	return table.concat(out)
+end
+
+function M.parseLangNames(text, known)
+	local names = {}
+	if type(text) ~= "string" or type(known) ~= "table" then return names end
+
+	local set = {}
+
+	for k, v in pairs(known) do
+		if type(k) == "string" and v then
+			set[k] = true
+		elseif type(k) == "number" and type(v) == "string" then
+			set[v] = true
+		end
+	end
+
+	if string.sub(text, 1, 3) == string.char(0xEF, 0xBB, 0xBF) then
+		text = string.sub(text, 4)
+	end
+
+	for line in string.gmatch(stripLong(text) .. "\n", "([^\n]*)\n") do
+		local statement = string.gsub(line, "^%s+", "")
+
+		while statement ~= "" do
+			local key, rest = langKey(statement)
+			if not key then break end
+
+			local value, more = langValue(rest)
+			if not value then break end
+
+			if set[key] and names[key] == nil then
+				names[key] = value
+			end
+
+			statement = more
+		end
+	end
+
+	return names
+end
+
+local function colorOf(c)
+	if type(c) == "table" then
+		if type(c.r) == "number" then return M.roleColor(c.r, c.g, c.b) end
+
+		return M.roleColor(c[1], c[2], c[3])
+	end
+
+	return M.roleColor()
+end
+
+local function roleLess(a, b)
+	local ra, rb = ROLE_RANK[a.name] or 4, ROLE_RANK[b.name] or 4
+	if ra ~= rb then return ra < rb end
+
+	return a.name < b.name
+end
+
+-- The payload { mode, list } for the service, or nil when the mode is invalid. `entries` are
+-- { name, team, color, de, en } per active role. Every limit is kept here: invalid or duplicate
+-- names fall away, a bad team or label only loses its key, at most 64 roles (base roles first,
+-- then by name). The second result counts the roles that fell away.
+function M.buildRoles(mode, entries)
+	local fixedMode = M.validName(mode, LIMITS.mode)
+	if not fixedMode then return nil end
+
+	local seen, kept, dropped = {}, {}, 0
+
+	for _, e in ipairs(type(entries) == "table" and entries or {}) do
+		if type(e) == "table" and M.validRoleName(e.name) and not seen[e.name] then
+			seen[e.name] = true
+			kept[#kept + 1] = e
+		else
+			dropped = dropped + 1
+		end
+	end
+
+	table.sort(kept, roleLess)
+
+	local list = {}
+
+	for i, e in ipairs(kept) do
+		if i > LIMITS.roles then
+			dropped = dropped + 1
+		else
+			list[#list + 1] = {
+				name = e.name,
+				team = M.roleTeam(e.team),
+				de = M.validName(e.de, LIMITS.roleLabel),
+				en = M.validName(e.en, LIMITS.roleLabel),
+				color = colorOf(e.color)
+			}
+		end
+	end
+
+	return {
+		mode = fixedMode,
+		list = list
+	}, dropped
+end
+
+-- A string that is equal for equal payloads whatever the order of the list.
+function M.rolesFingerprint(payload)
+	if type(payload) ~= "table" then return "" end
+
+	local list = {}
+
+	for _, e in ipairs(type(payload.list) == "table" and payload.list or {}) do
+		list[#list + 1] = e
+	end
+
+	table.sort(list, function(a, b)
+		return tostring(a.name) < tostring(b.name)
+	end)
+
+	local sep = string.char(31)
+	local parts = {tostring(payload.mode)}
+
+	for _, e in ipairs(list) do
+		local c = type(e.color) == "table" and e.color or {}
+
+		parts[#parts + 1] = table.concat({tostring(e.name), tostring(e.team or ""), tostring(e.de or ""), tostring(e.en or ""), string.format("%.0f", c[1] or -1), string.format("%.0f", c[2] or -1), string.format("%.0f", c[3] or -1)}, sep)
+	end
+
+	return table.concat(parts, "\n")
+end
+
+-- "skip" for a list the service accepted or rejected before, otherwise "send".
+function M.rolesDecision(fingerprint, accepted, rejected)
+	if fingerprint ~= nil and (fingerprint == accepted or fingerprint == rejected) then return "skip" end
+
+	return "send"
 end
 
 return M

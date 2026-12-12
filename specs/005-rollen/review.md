@@ -95,3 +95,43 @@ Kein kritischer Befund, Plan freigegeben. Zwei wichtige Punkte gehen in den Auft
 - D1: Bei `PlayerDisconnected` steht der Gehende noch in `player.GetHumans()`. Gezaehlt wird ohne `ply`, und im Test bleibt der Gehende in `_humans`.
 - D2: Ein neuer Check nach der Antwort nur bei `recheck`. Ein 503 ohne `recheck` heisst genau ein HTTP bis zum naechsten Takt, mit Test.
 - Gering D3: Schutz `if not ctx.config then return end` in `Check()`, ConVar-Callbacks in `ctx.init` anmelden.
+
+## Review Paket A (Server-Addon), 2026-12-12
+
+Behoben auf Branch `005-addon`, Tests in `addon/test/` (Basis 115, danach 126 grün). Der Rollout-Hinweis
+„erst Dienst, dann Addon“ gehört dem Orchestrator.
+
+**1 wichtig: Fakes zu großzügig** (`test/glue.test.js`). `IsSelectable` und `file.Find`/`file.Read`
+nahmen jeden Aufruf an, `roles.lua` konnte also ohne `avoidHook = true` oder ohne Pfad `"LUA"`
+grün bleiben. Behoben: Das Fake wirft bei `avoidHook ~= true` und bei jedem anderen Pfad als
+`"LUA"` (für `terrortown/…`). Gegenprobe per Rücknahme in `roles.lua`: `IsSelectable` ohne `true`
+→ 11 rot; `file.Read` ohne Pfad → 1 rot; `file.Find` mit `"GAME"` → 1 rot.
+
+**2 gering: `Check()` ohne `pcall` in Hooks** (`roles.lua`, `TTTPrepareRound`, `PlayerDisconnected`,
+ConVar-Callback, beide Timer). GMod fängt dort keinen Fehler ab. Behoben: `SafeCheck()` (`pcall` mit
+Logzeile `roles check failed: …`) an allen Aufrufstellen; zusätzlich gibt ein Fehler in `ctx.Post`
+den Flug frei (`inflight = false`), sonst hätte ein einmaliger Fehler alle weiteren Meldungen
+gesperrt. Rot vorher: 2 Tests (HTTP wirft in allen Wegen, `string.format` wirft im Fingerabdruck).
+
+**3 gering: `HTTP()` gibt `false`** (`config.lua`, `ctx.Post`). Weder `success` noch `failed` laufen;
+`inflight` bliebe bis zum Mapwechsel wahr. Behoben: `if not started then onDone(0) end`. Die
+anderen Aufrufer (`minutes`, `extras`, `names`, `staff`, `online`) behandeln Code `0` bereits als
+`retry`; vorher blieben dort Puffer als „unterwegs“ hängen. Rot vorher: Test für Rollen und für die
+Spielminuten (bleiben gepuffert, nächster Takt sendet). Das Fake `HTTP` antwortet jetzt wie GMod
+mit `true`/`false`.
+
+**4 gering: Verworfene Namen ohne Logzeile** (`roles.lua`, `logic.lua`). `activeRoles` gibt als
+zweites Ergebnis die Zahl der Rollen zurück, die aktiv wären, aber wegen ihres Namens wegfallen
+(ausgeschaltete oder durch „neue Rollen aus“ verdeckte Rollen zählen nicht). `Collect` addiert sie
+zur Zahl aus `buildRoles`; die bestehende Logzeile (einmal je Mapstart) nennt die Summe. Rot
+vorher: 1 Glue-Test; dazu ein Test in `logic.test.js`.
+
+**5 gering: `parseLangNames`/`langKey`** (`logic.lua`). Behoben: `stripLong` entfernt vor dem
+Zeilenlauf Blockkommentare `--[[ … ]]`/`--[==[ … ]==]` und lange Strings (Anführungszeichen und
+Zeilenkommentare bleiben unangetastet, ein `--` im Wert zählt nicht); `L[ JESTER.name ]` mit
+Leerzeichen in allen vier Formen; mehrere Zuweisungen je Zeile, getrennt durch `;`. Stoppt eine
+Anweisung (kein Name, Wert mit `..`), endet die Zeile dort. Rot vorher: 4 Tests (der fünfte Fall,
+Anführungszeichen im Wert, war schon grün und sichert nur).
+
+**6 gering: Messungen offen.** `tasks.md` A0 vermerkt die vier ungemessenen Punkte, A7 listet sie
+als Messaufgabe im laufenden Spiel.

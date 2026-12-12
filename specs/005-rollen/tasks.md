@@ -105,7 +105,7 @@ alte Modus-Pille ist dort schon weg; nichts davon erneut entfernen.
 
 ## Paket A: Server-Addon (`addon/`) — Sonnet `high`
 
-- A0 **Erkunden auf dem lokalen Server** (parallel zu A1, vor A3), mit einer vorübergehenden
+- [x] A0 **Erkunden auf dem lokalen Server** (parallel zu A1, vor A3), mit einer vorübergehenden
   Logzeile, die danach wieder entfernt wird:
   - `GAMEMODE.Name`, `GM.Version`; je Rolle aus `roles.GetList()` Name, `baserole`,
     `defaultTeam`, `role.color`, `role:IsSelectable(true)`, ob
@@ -119,7 +119,9 @@ alte Modus-Pille ist dort schon weg; nichts davon erneut entfernen.
     `HTTP` an (Logzeile im Callback und in `success`, dazu `wrangler tail` gegen den lokalen
     Dienst)? Ebenso für ein `HTTP` aus `PlayerDisconnected` des letzten Menschen.
   - Ergebnis in `HANDOFF.md`; weicht es von `research.md` ab, Rückfrage an den Orchestrator vor A3.
-- A1 **Tests zuerst** in `test/logic.test.js` (rot vor A2):
+  - Stand 2026-12-12: Dateien der installierten Fassung nur lesend geprüft, Befund in `HANDOFF.md` und der Rückmeldung; die Live-Messungen (Ruhezustand, Callback im F1-Menü, `file.Find` auf GMA-Pfade) bleiben bei A7.
+  - **Offen (Review Paket A, 2026-12-12):** Diese vier Punkte sind nicht im laufenden Spiel gemessen und stehen bei A7: Ruhezustand ohne Menschen (Callback, Timer, `HTTP`), Callback aus dem F1-Menü, `file.Find` in GMAs, erste Meldung bei `TTTPrepareRound` gegen den 20-s-Timer. Bis dahin gelten sie als Annahme aus `research.md`.
+- [x] A1 **Tests zuerst** in `test/logic.test.js` (rot vor A2):
   - `activeRoles` (A1 Auswahl): aktiviert/deaktiviert; `none` fällt weg; ungültiger Name fällt
     weg; Innocent und Traitor auch mit `selectable = false`; Unterrolle von Traitor hängt nur an
     sich; Unterrolle einer abgeschalteten Grundrolle (etwa Detective aus) fällt weg; Unterrolle
@@ -144,8 +146,8 @@ alte Modus-Pille ist dort schon weg; nichts davon erneut entfernen.
     **nur Team**; `rolesDecision(fingerprint, accepted, rejected)` → gleich angenommen → skip,
     gleich abgewiesen → skip, neu → send.
   - Die Datei lädt weiter ohne GMod-Globals und ohne Lua-5.4-Funktionen (vorhandener Test).
-- A2 `logic.lua` bis grün.
-- A3 `roles.lua` (Glue) nach Plan, in die Autorun-Liste nach `names`; Tests in `test/glue.test.js`
+- [x] A2 `logic.lua` bis grün.
+- [x] A3 `roles.lua` (Glue) nach Plan, in die Autorun-Liste nach `names`; Tests in `test/glue.test.js`
   mit erweitertem Fake (`TTT2`, `roles.GetList`, `roles.GetByIndex`, `GetConVar`,
   `cvars.AddChangeCallback`, `file.Find`, `player.GetHumans`):
   - Mapstart sendet nach 20 s genau eine Meldung `{"roles": …}` ohne andere Felder, mit `team`
@@ -161,12 +163,24 @@ alte Modus-Pille ist dort schon weg; nichts davon erneut entfernen.
   - Ohne `TTT2` oder ohne `roles.GetList` → keine Meldung, kein Fehler.
   - Eine Rolle, deren `IsSelectable` einen Fehler wirft, gilt als nicht aktiviert; die anderen
     gehen mit.
-- A4 glualint sauber; `npm test` grün.
+- [x] A4 glualint sauber; `npm test` grün.
 - A7 (nach dem Deploy aus W, Orchestrator oder Agent mit Auftrag) Lauf auf dem lokalen Server:
   Neustart, nach 20 s steht die Liste mit Teams in `GET /v1/roles`; eine Rolle im F1-Menü
   abschalten → nach höchstens etwa 20 s fehlt sie dort; `ttt_newroles_enabled 0` → nur die
   Grundrollen; alles zurückstellen. Messwerte (Zeiten, `cpuTime` aus `wrangler tail`) in
-  `HANDOFF.md`.
+  `HANDOFF.md`. Dazu im laufenden Spiel messen (aus A0 offen, Review Paket A):
+  - **Ruhezustand:** Server ohne Menschen, `rcon ttt_<name>_enabled 0`: Feuert der Callback, läuft ein
+    `timer.Simple`, kommt `HTTP` an (Logzeilen in Callback und `success`, `wrangler tail`)?
+    Ebenso `HTTP` aus `PlayerDisconnected` des letzten Menschen. Folgt daraus, dass die Meldung
+    auch ohne Menschen ausgelöst wird, oder bleibt sie bis zum nächsten Beitritt liegen?
+  - **Callback aus dem F1-Menü:** Feuert `cvars.AddChangeCallback` für `ttt_<name>_enabled`, wenn
+    der Admin die Rolle im F1-Menü umschaltet (nicht nur per `rcon`)?
+  - **`file.Find` in GMAs:** Liefert `file.Find("terrortown/lang/de/*.lua", "LUA")` die Dateien
+    der Rollen-Addons aus dem Workshop (gepackte GMA) und liest `file.Read(…, "LUA")` ihren
+    Text? Wie viele installierte Rollen haben keine Sprachdatei?
+  - **Erste Meldung gegen den 20-s-Timer:** Kommt `TTTPrepareRound` vor dem 20-s-Timer des
+    Mapstarts, und wie viele Meldungen gehen in den ersten 30 s hinaus? Erwartet: genau eine
+    (gleicher Fingerabdruck, keine zweite).
 
 ## Danach (Orchestrator)
 
