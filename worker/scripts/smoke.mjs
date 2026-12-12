@@ -9,8 +9,9 @@
 const base = (process.argv[2] || "http://127.0.0.1:8799").replace(/\/$/, "");
 const write = process.argv.includes("--write");
 const token = process.env.SMOKE_INGEST_TOKEN || "";
-const ID = "76561190000000001";
-const ID2 = "76561190000000002";
+// Above the first real account: smaller IDs count as the addon's bot IDs and are dropped (002, C1).
+const ID = "76561198000000901";
+const ID2 = "76561198000000902";
 
 let failed = 0;
 function check(name, cond, detail = "") {

@@ -11,7 +11,7 @@ S4 (Vorschaubilder) nach S3.
 
 ## Paket W: Dienst (`worker/`) — Opus `high`
 
-- W1 **Tests zuerst** (rot vor W2), neue Dateien `test/core.roles.test.js`, `test/app.005.test.js`:
+- [x] W1 **Tests zuerst** (rot vor W2), neue Dateien `test/core.roles.test.js`, `test/app.005.test.js`:
   - Grenzen als Konstanten aus `limits.js`; die Tests lesen sie. Je Grenze ein Fall knapp
     innerhalb (gültig) und knapp außerhalb (`400`): 64/65 Rollen, Name 32/33 Zeichen, Team 32/33
     Zeichen, `de`/`en` 32/33 Codepoints (mit Umlauten und Emoji), `mode` 16/17.
@@ -44,11 +44,11 @@ S4 (Vorschaubilder) nach S3.
   - App mit Fakes: größte Meldung (64 Rollen, alle Namen und Teams 32 Zeichen) → ein `batch()` mit
     einer Anweisung, eine gebundene Variable; Abfragen je Aufruf ≤ 2.
   - Architekturtest: `core/roles.js` ohne Adapter-Importe.
-- W2 Kern umsetzen bis grün (`roles.js`, `limits.js`, `ingest.js`, `routes.js`); Kern ≥ 95 %,
+- [x] W2 Kern umsetzen bis grün (`roles.js`, `limits.js`, `ingest.js`, `routes.js`); Kern ≥ 95 %,
   gesamt ≥ 80 %.
-- W3 `db.js` (`getRoles`, `applyIngest` mit `roles`), `app.js` (Route, Cache, Lesen nur bei
+- [x] W3 `db.js` (`getRoles`, `applyIngest` mit `roles`), `app.js` (Route, Cache, Lesen nur bei
   `reads.roles`), `scripts/smoke.mjs`.
-- W4 Lauf gegen `wrangler dev --local` mit Migration 0001 und 0002 und `.dev.vars` (nie
+- [x] W4 Lauf gegen `wrangler dev --local` mit Migration 0001 und 0002 und `.dev.vars` (nie
   committen): Rollenmeldung, Zeile per `wrangler d1 execute DB --local`, zweite gleiche Meldung
   ändert nichts, geänderte (auch nur Team) ändert eine Zeile, `GET /v1/roles` mit Köpfen, größte
   Meldung mit gemessener Antwortzeit. Ergebnis mit Messwerten in `HANDOFF.md`.
