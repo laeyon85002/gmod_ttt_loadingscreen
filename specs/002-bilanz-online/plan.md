@@ -56,7 +56,9 @@ eingearbeitet, Liste in [`review.md`](review.md).
   Unterschied zu GMod (LuaJIT, Lua 5.1): Lua 5.4 kennt Ganzzahlen und Fließkommazahlen getrennt;
   die reinen Funktionen nutzen nur die gemeinsame Teilmenge (kein `goto`, kein `//`, keine
   Bit-Operatoren, keine GLua-Erweiterungen wie `!=`, `continue`, `//`-Kommentare). GLua-Syntax
-  im reinen Modul lässt den Test schon beim Laden scheitern. `fengari` (Lua 5.3, zuletzt 2025)
+  im reinen Modul lässt den Test schon beim Laden scheitern. Was es nur in Lua 5.4 gibt
+  (`table.unpack`, `utf8`, `math.type`, `math.tointeger`, `string.pack`), setzt der Test vor dem
+  Laden auf `nil`, damit das Modul nicht versehentlich darauf baut (Delta D5). `fengari` (Lua 5.3, zuletzt 2025)
   ist verworfen: älter, langsamer, gleicher Unterschied zu 5.1.
 - **Alter Dienst, neues Addon:** `parseIngest` von 001 übergeht unbekannte Felder. Ein neues Addon
   gegen den alten Dienst verliert also nur die neuen Daten, nicht die Spielzeit. Trotzdem zuerst den
@@ -122,16 +124,23 @@ einem Fehler im Addon vorkommt. Muster gelten für den ganzen String.
 | `distanceM` | ganze Zahl 0–100 000 | Deckel 100 000 im Speicher |
 | `weaponHits` | 0–8 je Spieler, `class` `^[A-Za-z0-9_]{1,64}$`, jede einmal, `hits` 1–10 000 | ungültige Klassen nie zählen; die 8 mit den meisten Treffern; Deckel 10 000 |
 | `mapMinutes` | 0–16, `map` `^[A-Za-z0-9_.-]{1,64}$`, `minutes` 1–10 000 | Deckel 10 000 je Map; mehr als 16 Maps: die 16 größten, Rest bleibt für die nächste Meldung |
-| `weapons` | 0–32, `class` wie oben, jede einmal, `name` siehe Namen, höchstens 48 Zeichen | nur Klassen aus `weaponHits` dieser Meldung |
+| `weapons` | 0–128, `class` wie oben, jede einmal, `name` siehe Namen, höchstens 48 Zeichen | nur Klassen aus `weaponHits` dieser Meldung (höchstens 16 × 8 = 128, ergibt sich aus den Grenzen darüber); erst nach `2xx` als gemeldet markiert |
 | `online` | 0–64 IDs, jede einmal | die ersten 64 nach ID sortiert |
 | `maps` | 0–256, `name` wie `map`, jeder einmal, `displayName` siehe Namen, höchstens 64 Zeichen | ungültige weg, nach Namen sortiert, die ersten 256 |
 | Namen (`displayName`, `name`) | String, nach Trimmen 1 bis Höchstlänge Zeichen (Codepoints); keine Steuerzeichen C0 (`U+0000`–`U+001F`), `U+007F`, C1 (`U+0080`–`U+009F`), keine Bidi-Steuerzeichen (`U+202A`–`U+202E`, `U+2066`–`U+2069`), keine einzelnen Surrogate | gleiche Prüfung in Lua (reines Modul); bei Verstoß Eintrag weg. Ungültiges UTF-8: am Ende bis zu 3 Bytes kürzen, sonst weg |
 
 Kartennamen (`map`, `name`, Pfad von `/v1/maps/<name>`) speichert und sucht der Dienst **klein
-geschrieben** (Planprüfung P10).
+geschrieben** (Planprüfung P10). Doppelte prüft er **nach** dem Kleinschreiben; das Addon schreibt
+Kartennamen schon vor dem Senden klein und fasst Doppelte zusammen (bei `maps` gewinnt der erste
+nach Sortierung, bei `mapMinutes` die Summe, gedeckelt auf 10 000; Delta D6).
+
+**`weapons` bis 128 statt 32** (Delta D1): Die Zahl ergibt sich aus den Grenzen von `stats` und
+`weaponHits`, sodass das Addon die Namen nicht eigens aufteilen und nachhalten muss. Die
+Zusatzmeldung wächst dadurch auf höchstens 288 Anweisungen und etwa 40 KB, beides weit unter den
+Grenzen.
 
 **Größte Meldung je Art** (Anweisungen im `batch()`): Minuten 64 × 2 + 1 + 32 = 161; Zusatzdaten
-16 × (1 + 8) + 16 + 32 = 192; Online 64 + 64 + 1 = 129; Karten 256 Löschungen + 256 Einfügungen =
+16 × (1 + 8) + 16 + 128 = 288; Online 64 + 64 + 1 = 129; Karten 256 Löschungen + 256 Einfügungen =
 512. W4 misst die Kartenmeldung mit 256 neuen Namen gegen den alten Bestand von 256.
 
 ### Melden und Fehler (Addon)
@@ -145,12 +154,26 @@ kosten 288 Anfragen am Tag mehr, bei 100 000 frei.
 
 Antwort auf eine Meldung:
 
-| Antwort | Minuten, Zusatzdaten | Online, Karten |
-| --- | --- | --- |
-| 2xx | gebucht | gebucht |
-| `400`, `413` | **verwerfen** mit Logzeile (Inhalt kann nie gültig werden) | verwerfen; die nächste volle Liste folgt von selbst |
-| `401`, `403` | zurück in den Speicher (Konfiguration falsch, Deckel begrenzen) | verwerfen |
-| `429`, 5xx, Netzfehler | zurück in den Speicher; Zusatzdaten eines Teils höchstens 3 Versuche, dann verwerfen mit Logzeile | Karten: bis zu 3 Versuche wie das Team; Online: verwerfen |
+| Antwort | Minuten | Zusatzdaten | Online | Karten |
+| --- | --- | --- | --- | --- |
+| 2xx | gebucht | gebucht | gebucht | gebucht |
+| `400`, `413` | verwerfen mit Logzeile | verwerfen mit Logzeile | verwerfen | verwerfen mit Logzeile |
+| **jede andere Antwort** (3xx, `401`, `403`, `404`, `405`, `429`, sonstige 4xx, 5xx) und Netzfehler (Code 0) | zurück in den Speicher wie 001 | zurück in den Speicher, Versuchszähler + 1 (siehe unten) | verwerfen; das nächste Lebenszeichen folgt von selbst | bis zu 3 Versuche im Abstand von 60 s wie das Team |
+
+Nur `400` und `413` verwerfen also Minuten: Beide heißen „dieser Inhalt wird nie angenommen“. Eine
+falsche URL in `config.json` (`404`, `405`, Umleitung) kostet keine Minuten (Delta D2).
+`logic.classifyResponse(code)` gibt `"ok"` (200–299), `"drop"` (400, 413) oder `"retry"` (alles
+andere) zurück.
+
+**Versuchszähler der Zusatzdaten** (Delta D3): Im Speicher trägt jeder Zusatzdaten-Eintrag einen
+Zähler `tries`: je SteamID64 für `stats` (samt `weaponHits`) und je Map für `mapMinutes`. Beim
+Zurücklegen (`logic.putBackExtras`) werden die gesendeten Werte zum Speicher addiert und `tries`
+auf das Maximum aus Speicher und gesendetem Eintrag plus 1 gesetzt. Erreicht `tries` 3, verwirft
+`putBackExtras` den Eintrag ganz (auch Werte, die inzwischen dazukamen) mit einer Logzeile. Eine
+angenommene Meldung setzt nichts zurück, denn ihre Einträge sind dann aus dem Speicher; neue Werte
+beginnen mit `tries = 0`. Waffennamen brauchen keinen Zähler: Sie werden aus den Treffern jeder
+Meldung neu abgeleitet und erst nach `2xx` als gemeldet markiert. `tries` überlebt den Mapwechsel
+in `pending_stats.json`.
 
 Weil alle Werte im Speicher gedeckelt sind, wächst nichts ohne Grenze, auch wenn der Dienst einen
 Tag lang `503` antwortet.
@@ -383,6 +406,9 @@ die Autorun-Datei lädt:
     innerhalb der Grenzen.
   - `classifyResponse(code)` → `"ok"`, `"drop"` oder `"retry"` nach der Tabelle „Melden und
     Fehler“.
+  - `bookNewMinutes`, `putBackMinutes` (Minuten je Map nur bei neuen Minuten) und
+    `putBackExtras` (Zurücklegen mit Versuchszähler).
+  - `normalizeMaps` (klein schreiben, Doppelte zusammenfassen).
   - Nur Lua-5.1-Teilmenge, die auch Lua 5.4 versteht.
 - **Zähler** je **SteamID64** im Speicher (nicht je Spieler-Objekt; wer vor der nächsten Meldung
   geht, behält seine Zähler, Planprüfung P14), nur in `ROUND_ACTIVE`. Beteiligte
@@ -397,10 +423,11 @@ die Autorun-Datei lädt:
       Bot, zählt in dieser Runde niemand. Ein Mensch, den ein Bot tötet, kann Erster sein.
     - Teamkill: Angreifer ist ein anderer Mensch und `attacker:IsInTeam(ply)`.
   - `PostEntityTakeDamage(ent, dmginfo, took)` → `logic.hitWeapon`: nur wenn `took`, Ziel und
-    Angreifer verschiedene Menschen. Waffe = Inflictor, wenn er eine Waffe ist; sonst die aktive
-    Waffe des Angreifers, **nur** wenn der Inflictor der Angreifer selbst ist **und** der Schaden
-    `DMG_BULLET`, `DMG_CLUB` oder `DMG_SLASH` enthält. Fall-, Explosions-, Brand-, Quetsch- und
-    Ertrinkungsschaden zählen nie über die aktive Waffe. Gleiches Paar und gleiche Klasse im selben
+    Angreifer verschiedene Menschen. Fall-, Brand-, Quetsch- und Ertrinkungsschaden zählen **nie**
+    als Treffer, gleich was als Inflictor eingetragen ist (Delta D7). Sonst: Waffe = Inflictor,
+    wenn er eine Waffe ist; sonst die aktive Waffe des Angreifers, **nur** wenn der Inflictor der
+    Angreifer selbst ist **und** der Schaden `DMG_BULLET`, `DMG_CLUB` oder `DMG_SLASH` enthält.
+    Explosionen zählen nur, wenn der Inflictor selbst eine Waffe ist. Gleiches Paar und gleiche Klasse im selben
     Tick (`engine.TickCount()`) zählt einmal. Klassen, die nicht auf das Muster passen, zählen nie.
 - **Strecke:** Timer alle 1 s über Menschen mit `ply:IsTerror()`, `MOVETYPE_WALK`, nicht im
   Fahrzeug. `logic.acceptStep` zählt die waagerechte Strecke seit der letzten Probe nur, wenn der
@@ -408,10 +435,15 @@ die Autorun-Datei lädt:
   Höhenunterschied höchstens 64 Einheiten beträgt (Planprüfung P15); sonst nur neuer Bezugspunkt.
   Spawn und Tod setzen den Bezugspunkt zurück. Meter = Einheiten × 0,01905, Rest bleibt im
   Speicher.
-- **Minuten je Map:** an derselben Stelle wie `AddBuffered` gebucht (auch die gerundete Minute beim
-  Verlassen und in `ShutDown`), mit Deckel 10 000 je Map (Planprüfung P16).
+- **Minuten je Map** (Delta D4): gebucht nur dort, wo Minuten **entstehen**: die ganzen Minuten in
+  `Account` und die beiden Rundungen auf eine Minute (Verlassen, `ShutDown`). **Nie** in
+  `AddBuffered` selbst, nie beim Zurücklegen einer gescheiterten Minutenmeldung und nie in
+  `LoadPending` (dort sind es Minuten einer früheren Map, die schon in `pending_stats.json` für
+  ihre Map stehen). Dafür trennt `logic.lua` `bookNewMinutes(state, id, n, map)` (Spieler und Map)
+  von `putBackMinutes(state, id, n)` (nur Spieler). Deckel 10 000 je Map.
 - **Melden:** im 5-Minuten-Takt erst die Minuten wie in 001, dann getrennt die Zusatzdaten in Teilen
-  zu je 16 Spielern (`stats`), dazu `mapMinutes` und `weapons` im ersten Teil. Antworten nach der
+  zu je 16 Spielern (`stats`), je Teil `weapons` für die Klassen dieses Teils, `mapMinutes` im
+  ersten Teil. Antworten nach der
   Tabelle „Melden und Fehler“.
 - **Über Mapwechsel:** In `ShutDown` schreibt das Addon offene **und gerade gesendete** Zähler,
   Treffer und Minuten je Map nach `data/loadingscreen/pending_stats.json` (wie 001 mit `inflight`;

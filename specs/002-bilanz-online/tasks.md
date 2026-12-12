@@ -21,7 +21,8 @@ npm test`, `cd worker && npm ci && npm test`, neu `cd addon && npm ci && npm tes
     `distanceM` 100 001, `weaponHits` mit 9 Einträgen, doppelter Klasse, `hits` 0 und 10 001,
     Klasse mit `-` oder `.`; Eintrag nur aus Nullen gültig ohne Schreiben.
   - `mapMinutes`: doppelte Map summiert, 17 Einträge, Minuten 0 und 10 001, falscher Name,
-    Großschreibung wird klein gespeichert.
+    Großschreibung wird klein gespeichert; `TTT_X` und `ttt_x` in einer Meldung gelten als doppelt
+    (Prüfung nach dem Kleinschreiben, auch bei `maps`; Delta D6).
   - `online`: 65 IDs, doppelte, falsche ID.
   - Namen (`maps[].displayName`, `weapons[].name`): leer, nur Leerzeichen, zu lang, C0, `U+007F`,
     C1, Bidi-Steuerzeichen, einzelnes Surrogat (`\ud800` im JSON), Umlaute und Emoji (Codepoints
@@ -29,7 +30,8 @@ npm test`, `cd worker && npm ci && npm test`, neu `cd addon && npm ci && npm tes
   - Ein ungültiger Teil macht die ganze Meldung ungültig, auch mit gültigen `players`.
   - Zusammenführen: `players` und `stats` derselben ID ergeben eine Anweisung mit allen Summanden;
     `stats` ohne Minuten legt die Zeile mit 0 Minuten an und schreibt keine `activity`.
-  - `weapons`: nur hinzufügen oder ändern, nie löschen; unveränderter Name → keine Anweisung.
+  - `weapons`: 128 Einträge gültig, 129 → `400` (Delta D1); nur hinzufügen oder ändern, nie
+    löschen; unveränderter Name → keine Anweisung.
   - `activity`-Antwort: `stats` mit allen Zählern, Lieblingswaffe nach Treffern, Gleichstand nach
     Klassenname, Name aus `weapons` oder `null`, ohne Treffer `null`, unbekannte ID mit Nullen.
   - Server-Fakten: Summen, `topMap` des laufenden Berliner Monats (Monatswechsel um Mitternacht
@@ -45,7 +47,7 @@ npm test`, `cd worker && npm ci && npm test`, neu `cd addon && npm ci && npm tes
   - Kartenname im Pfad: Muster, URL-Dekodierung, Großschreibung findet den klein gespeicherten
     Namen, unbekannt (`null`), `400`.
   - App mit Fakes: Ingest mit allen Feldern schreibt in **einem** `batch()`; Zahl der Anweisungen
-    der größten Meldung je Art wie im Plan (161, 192, 129, 512); `400`/`401` schreiben nichts (auch
+    der größten Meldung je Art wie im Plan (161, 288, 129, 512); `400`/`401` schreiben nichts (auch
     keine Minuten); Bestände werden nur für gemeldete Felder gelesen; `upsertProfiles`-SQL enthält
     die Bedingung für `online`; Meldung im Format 001 (nur `players`/`staff`) verhält sich wie
     bisher (B20).
@@ -113,7 +115,8 @@ npm test`, `cd worker && npm ci && npm test`, neu `cd addon && npm ci && npm tes
     mehreren Flags nach der Reihenfolge.
   - `hitWeapon`: Inflictor ist Waffe → Klasse; Inflictor ist Angreifer und `DMG_BULLET` → aktive
     Waffe; Sturz-, Explosions-, Brand-, Quetsch- oder Ertrinkungsschaden mit Angreifer als
-    Inflictor → `nil`; Klasse mit `-` → `nil`.
+    Inflictor → `nil`; `DMG_FALL` mit der Brechstange als Inflictor → `nil` (Delta D7); Granate
+    als Inflictor-Waffe mit `DMG_BLAST` → Klasse; Klasse mit `-` → `nil`.
   - `acceptStep`: normaler Schritt; nicht am Boden; 601 Einheiten; 65 Einheiten Höhenunterschied;
     Meter-Umrechnung.
   - Deckel und Auswahl: Zähler bei 1 000, Strecke bei 100 000, die 8 Klassen mit den meisten
@@ -121,9 +124,23 @@ npm test`, `cd worker && npm ci && npm test`, neu `cd addon && npm ci && npm tes
   - Namen: gültig, zu lang, Steuerzeichen, Bidi, zerschnittenes UTF-8 repariert, nicht reparierbar;
     Muster für Klasse, Map, SteamID64.
   - `buildExtras`: 40 Spieler → drei Meldungen mit 16, 16, 8; jede Meldung als JSON unter 128 KB;
-    `weapons` nur für Klassen aus `weaponHits` und nur einmal je Map.
-  - `classifyResponse`: 204 → `ok`; 400 und 413 → `drop`; 401, 403, 429, 500, 503, 0 → `retry`.
-  - Die Datei lädt ohne GMod-Globals; GLua-Syntax lässt den Test scheitern.
+    `weapons` nur für Klassen aus `weaponHits` des jeweiligen Teils, 16 Spieler mit je 8
+    verschiedenen Klassen → 128 Namen; ein Name gilt erst nach `2xx` als gemeldet, nach `retry`
+    oder `drop` geht er in der nächsten Meldung wieder mit (Delta D1).
+  - `classifyResponse`: 200 und 204 → `ok`; 400 und 413 → `drop`; 301, 401, 403, 404, 405, 422,
+    429, 500, 503 und 0 → `retry` (Delta D2).
+  - Versuchszähler (Delta D3): `putBackExtras` dreimal mit denselben Werten → beim dritten Mal
+    verworfen; dazwischen neue Werte addiert und mit verworfen; `tries` je SteamID64 und je Map
+    getrennt, jeder Spieler eines gescheiterten Teils zählt für sich hoch; neue Werte eines
+    Spielers ohne Fehlversuch beginnen bei 0; `tries` übersteht Speichern und Einlesen von
+    `pending_stats.json`.
+  - Minuten je Map (Delta D4): `bookNewMinutes` bucht Spieler und Map; `putBackMinutes` nach
+    gescheiterter Meldung und das Einlesen von `pending.json` ändern die Map-Minuten **nicht**;
+    zehnmal Zurücklegen ergibt dieselben Map-Minuten wie einmal Buchen.
+  - `normalizeMaps`: `TTT_X` und `ttt_x` → ein Eintrag (Delta D6).
+  - Die Datei lädt ohne GMod-Globals und ohne die Lua-5.4-Funktionen `table.unpack`, `utf8`,
+    `math.type`, `math.tointeger`, `string.pack` (vor dem Laden auf `nil`, Delta D5);
+    GLua-Syntax lässt den Test scheitern.
 - A2 `logic.lua` bis grün; Aufteilen in `addon/lua/loadingscreen_report/` (Config, Minuten, Zähler,
   Strecke, Online, Namen) mit `logic.lua` als einziger Stelle für Regeln und Grenzen; Verhalten von
   001 bis auf die Fehlerbehandlung unverändert.
@@ -131,7 +148,8 @@ npm test`, `cd worker && npm ci && npm test`, neu `cd addon && npm ci && npm tes
   `ROUND_ACTIVE`; Rundenphase über `gameloop.GetRoundState()` mit Rückfall auf `GetRoundState()`.
   Testschalter `countBots` in `config.json` nur, wenn Leon ihn freigibt (Plan, „Prüfung“).
 - A4 Strecke: Timer 1 s, Filter über `logic.acceptStep`, Bezugspunkt bei Spawn und Tod zurücksetzen.
-- A5 Minuten je Map an der Stelle von `AddBuffered`; Melden in vier getrennten Arten nach Plan,
+- A5 Minuten je Map nur über `logic.bookNewMinutes` (in `Account` und den beiden Rundungen), nie in
+  `AddBuffered`, beim Zurücklegen oder in `LoadPending`; Melden in vier getrennten Arten nach Plan,
   Antworten über `logic.classifyResponse`; `pending_stats.json` mit Werten im Flug in
   `ShutDown`/`InitPostEntity`, beim Einlesen gedeckelt.
 - A6 Online: Entprellung 15 s, Lebenszeichen im 5-Minuten-Takt, 120 s Wartezeit nach Mapstart mit
