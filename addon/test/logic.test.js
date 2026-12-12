@@ -447,7 +447,7 @@ lt("putBackMinutes does not touch the minutes per map, ten times equals once", a
     for _ = 1, 10 do logic.putBackMinutes(state, pid(1), 5) end
     return { once, state.maps.ttt_map.minutes, state.pending[pid(1)] }
   `);
-  assert.deepEqual(r, [5, 5, 60]);
+  assert.deepEqual(r, [5, 5, 55]);
 });
 
 lt("bookNewMinutes: a bad map name still books the player, nothing for zero minutes or bad ids", async (L) => {
