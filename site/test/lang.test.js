@@ -70,7 +70,8 @@ test("singular forms exist in both languages or in neither", function () {
 test("config has what the page needs", function () {
   assert.ok(/^https:\/\//.test(CONFIG.serviceUrl));
   assert.ok(!/\/$/.test(CONFIG.serviceUrl));
-  assert.ok(CONFIG.slogan.length > 10);
+  assert.ok(!("slogan" in CONFIG));
+  assert.ok(LANG.de.slogan.length > 10 && LANG.en.slogan.length > 10 && LANG.de.slogan !== LANG.en.slogan);
   assert.ok(CONFIG.backgrounds.length >= 2);
   CONFIG.backgrounds.forEach(function (b) { assert.ok(/^img\/bg\/[\w.-]+\.jpg$/.test(Core.backgroundFrame(b).src)); });
 });

@@ -3,7 +3,6 @@ var CONFIG = {
   // Placeholder until the worker is deployed.
   serviceUrl: "https://ls.klabz.de",
   serverName: "SuperSport1988",
-  slogan: "Mislead, confuse, survive - or plainly spectacularly fail at the attempt.",
   // One saying at a time in random order. The first five are Leon's old ones: word for word, same in both languages.
   sayings: [
     { de: "Melons are delicious.", en: "Melons are delicious." },

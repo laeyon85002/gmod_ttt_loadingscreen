@@ -131,7 +131,7 @@
     document.documentElement.setAttribute("lang", lang);
     document.title = t.page_title;
     if (!statusSet) $("status").textContent = t.status_waiting;
-    $("quote").textContent = t.quote_mark;
+    $("saying").setAttribute("data-open", t.quote_mark);
     $("saying").setAttribute("data-close", t.quote_close);
     sayings.set(sayingTexts());
     renderMe();
@@ -640,7 +640,6 @@
   if (query.debug === "1") startDebugLog();
 
   $("brandName").textContent = CONFIG.serverName;
-  $("slogan").textContent = CONFIG.slogan;
   $("logo").setAttribute("src", CONFIG.logo);
   if (query.m) setMap(query.m, true); else setMap(CONFIG.serverName, false);
   applyLanguage();

@@ -25,6 +25,7 @@ var LANG = {
     legend_team: "Team",
     quote_mark: "„",
     quote_close: "“",
+    slogan: "Täuschen, verwirren, überleben – oder dabei spektakulär scheitern.",
     fact_title: "Unnützes Wissen",
 
     fact_lotr: "Deine {h} h entsprechen {n} Mal Herr der Ringe (Extended). Eine Pinkelpause war nicht drin.",
@@ -130,6 +131,7 @@ var LANG = {
     legend_team: "Team",
     quote_mark: "“",
     quote_close: "”",
+    slogan: "Mislead, confuse, survive – or plainly spectacularly fail at the attempt.",
     fact_title: "Useless facts",
 
     fact_lotr: "Your {h} h equal {n} runs of The Lord of the Rings (Extended). No bathroom break included.",
