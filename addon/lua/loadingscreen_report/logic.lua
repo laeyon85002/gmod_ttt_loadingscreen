@@ -1041,9 +1041,10 @@ function M.activeRoles(entries, newRolesEnabled)
 end
 
 -- Name to display name from the text of a language file (never run it). Forms:
--- L[roles.<UPPER>.name], L[<UPPER>.name], L.<name>, L["<name>"] (also with '), the value in
--- quotes without backslash, followed at most by ";" and a comment. The first hit per name wins.
--- `known` is a set of role names (or a list of them).
+-- L[roles.<UPPER>.name], L[<UPPER>.name], L.<name>, L["<name>"] (also with '; spaces inside the
+-- brackets are fine), the value in quotes without backslash, followed by a comment or by ";" and
+-- the next assignment of the line. Block comments and long strings are skipped first. The first
+-- hit per name wins. `known` is a set of role names (or a list of them).
 local function langValue(rest)
 	local quote = string.sub(rest, 1, 1)
 	if quote ~= '"' and quote ~= "'" then return nil end
@@ -1054,27 +1055,110 @@ local function langValue(rest)
 	local value = string.sub(rest, 2, close - 1)
 	if value == "" or string.find(value, "\\", 1, true) then return nil end
 
-	local after = string.match(string.sub(rest, close + 1), "^%s*;?%s*(.-)%s*$")
-	if after ~= "" and string.sub(after, 1, 2) ~= "--" then return nil end
+	-- Behind the value: nothing, a comment, or ";" and then the next statement of the line.
+	local tail = string.sub(rest, close + 1)
+	local more = string.match(tail, "^%s*;%s*(.*)$")
+	if more then return value, more end
 
-	return value
+	if string.match(tail, "^%s*$") or string.match(tail, "^%s*%-%-") then return value, "" end
+
+	return nil
 end
 
 local function langKey(line)
-	local key, rest = string.match(line, "^L%[roles%.([A-Za-z0-9_]+)%.name%]%s*=%s*(.*)$")
+	local key, rest = string.match(line, "^L%[%s*roles%.([A-Za-z0-9_]+)%.name%s*%]%s*=%s*(.*)$")
 	if key then return string.lower(key), rest end
 
-	key, rest = string.match(line, "^L%[([A-Za-z0-9_]+)%.name%]%s*=%s*(.*)$")
+	key, rest = string.match(line, "^L%[%s*([A-Za-z0-9_]+)%.name%s*%]%s*=%s*(.*)$")
 	if key then return string.lower(key), rest end
 
 	key, rest = string.match(line, "^L%.([A-Za-z0-9_]+)%s*=%s*(.*)$")
 	if key then return key, rest end
 
 	local _
-	_, key, rest = string.match(line, "^L%[([\"'])([A-Za-z0-9_]+)%1%]%s*=%s*(.*)$")
+	_, key, rest = string.match(line, "^L%[%s*([\"'])([A-Za-z0-9_]+)%1%s*%]%s*=%s*(.*)$")
 	if key then return key, rest end
 
 	return nil
+end
+
+-- The end of a quoted string that starts at `start` (a quote): its closing quote, or the last
+-- character before the end of the line when it never closes.
+local function quotedEnd(text, start)
+	local quote, i, n = string.sub(text, start, start), start + 1, #text
+
+	while i <= n do
+		local c = string.sub(text, i, i)
+
+		if c == "\\" then
+			i = i + 2
+		elseif c == quote then
+			return i
+		elseif c == "\n" then
+			return i - 1
+		else
+			i = i + 1
+		end
+	end
+
+	return n
+end
+
+-- The text without block comments and long strings (they are code that never runs as a name), so
+-- that the line by line reading does not see what stands inside them. Quoted strings and line
+-- comments stay as they are; a long string becomes " 0 ", a block comment a space.
+local function stripLong(text)
+	local out, i, n = {}, 1, #text
+
+	while i <= n do
+		local s = string.find(text, "[\"'%-%[]", i)
+
+		if not s then
+			out[#out + 1] = string.sub(text, i)
+
+			break
+		end
+
+		out[#out + 1] = string.sub(text, i, s - 1)
+		local c = string.sub(text, s, s)
+		local stop = s
+
+		if c == '"' or c == "'" then
+			stop = quotedEnd(text, s)
+			out[#out + 1] = string.sub(text, s, stop)
+		elseif c == "-" then
+			local eq, after
+
+			if string.sub(text, s + 1, s + 1) == "-" then
+				eq, after = string.match(text, "^%[(=*)%[()", s + 2)
+			end
+
+			if eq then
+				local _, closeAt = string.find(text, "]" .. eq .. "]", after, true)
+				stop = closeAt or n
+				out[#out + 1] = " "
+			elseif string.sub(text, s + 1, s + 1) == "-" then
+				stop = (string.find(text, "\n", s, true) or n + 1) - 1
+				out[#out + 1] = string.sub(text, s, stop)
+			else
+				out[#out + 1] = "-"
+			end
+		else
+			local eq, after = string.match(text, "^%[(=*)%[()", s)
+
+			if eq then
+				local _, closeAt = string.find(text, "]" .. eq .. "]", after, true)
+				stop = closeAt or n
+				out[#out + 1] = " 0 "
+			else
+				out[#out + 1] = "["
+			end
+		end
+
+		i = stop + 1
+	end
+
+	return table.concat(out)
 end
 
 function M.parseLangNames(text, known)
@@ -1095,15 +1179,21 @@ function M.parseLangNames(text, known)
 		text = string.sub(text, 4)
 	end
 
-	for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
-		local key, rest = langKey((string.gsub(line, "^%s+", "")))
+	for line in string.gmatch(stripLong(text) .. "\n", "([^\n]*)\n") do
+		local statement = string.gsub(line, "^%s+", "")
 
-		if key and set[key] and names[key] == nil then
-			local value = langValue(rest)
+		while statement ~= "" do
+			local key, rest = langKey(statement)
+			if not key then break end
 
-			if value then
+			local value, more = langValue(rest)
+			if not value then break end
+
+			if set[key] and names[key] == nil then
 				names[key] = value
 			end
+
+			statement = more
 		end
 	end
 

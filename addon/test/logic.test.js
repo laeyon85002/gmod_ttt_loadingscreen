@@ -1024,6 +1024,56 @@ lt("parseLangNames: umlauts stay bytes, the first hit wins, comment lines and CR
   assert.equal(raw.serialkiller.length, "Serienmörder".length + 1, "ö is two bytes, no decoding");
 });
 
+const fromBytes = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, utf8(v)]));
+
+lt("parseLangNames: block comments and long strings hide what stands inside them (B5)", async (L) => {
+  const text = [
+    `--[[`,
+    `L.jester = "Kommentar"`,
+    `]]`,
+    `L.traitor = "Verräter"`,
+    `--[==[ L.detective = "Kommentar" ]==]`,
+    `local text = [[`,
+    `L.hitman = "Falsch"`,
+    `]]`,
+    `local more = [=[ L.serialkiller = "Falsch" ]=]`,
+    `L.hitman = "Killer"`,
+    `L.detective = "Detektiv" --[[ am Ende ]]`,
+    `--[[ offen`,
+    `L.serialkiller = "Nie"`,
+  ].join("\n");
+  assert.deepEqual(fromBytes(await langNames(L, text)), { traitor: "Verräter", hitman: "Killer", detective: "Detektiv" });
+});
+
+lt("parseLangNames: a quote or a comment sign inside a value does not start anything (B5)", async (L) => {
+  const text = [`L.jester = "A -- B [[ C"`, `L.traitor = 'It"s'`, `L.detective = "Detektiv"`].join("\n");
+  assert.deepEqual(fromBytes(await langNames(L, text)), { jester: "A -- B [[ C", traitor: 'It"s', detective: "Detektiv" });
+});
+
+lt("parseLangNames: spaces inside the brackets are allowed in every form (B5)", async (L) => {
+  const text = [
+    `L[ roles.JESTER.name ] = "Narr"`,
+    `L[ SERIALKILLER.name  ] = 'Serienkiller'`,
+    `L[ "detective" ] = "Detektiv"`,
+    `L[  'hitman'  ] = "Killer"`,
+  ].join("\n");
+  assert.deepEqual(fromBytes(await langNames(L, text)), { jester: "Narr", serialkiller: "Serienkiller", detective: "Detektiv", hitman: "Killer" });
+});
+
+lt("parseLangNames: several assignments in one line, separated by a semicolon (B5)", async (L) => {
+  const text = [
+    `L.jester = "Narr"; L.traitor = "Verräter"; L[SERIALKILLER.name] = 'Serienkiller' -- Rollen`,
+    `L.detective = "Detektiv";L.hitman = "Killer";`,
+    `L.unknown = "x"; L.jester = "Zweiter"`,
+  ].join("\n");
+  assert.deepEqual(fromBytes(await langNames(L, text)), { jester: "Narr", traitor: "Verräter", serialkiller: "Serienkiller", detective: "Detektiv", hitman: "Killer" });
+});
+
+lt("parseLangNames: a second statement that is no name or a value with a concatenation stops the line (B5)", async (L) => {
+  const text = [`L.jester = "Narr"; local x = 1; L.traitor = "Nie"`, `L.detective = "Det" .. "ektiv"; L.hitman = "Nie"`].join("\n");
+  assert.deepEqual(fromBytes(await langNames(L, text)), { jester: "Narr" });
+});
+
 lt("parseLangNames: empty text and anything but a string give an empty table", async (L) => {
   assert.deepEqual(await langNames(L, ""), []);
   assert.deepEqual(await L.run(`return logic.parseLangNames(nil, ${LANG_KNOWN})`), []);
