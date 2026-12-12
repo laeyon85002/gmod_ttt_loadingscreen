@@ -797,21 +797,25 @@ var Core = (function () {
       clear: function (id) { clearTimeout(id); }
     };
     var muted = false;
+    var spent = false;
     function notify(expired) {
       if (typeof o.onChange === "function") o.onChange({ muted: muted, expired: expired });
     }
     return {
+      // True when this click starts the mute: there is only one per load, a later click does nothing.
       click: function () {
-        if (muted) return;
+        if (muted || spent) return false;
         muted = true;
+        spent = true;
         timers.set(function () {
           muted = false;
           notify(true);
         }, o.ms);
         notify(false);
+        return true;
       },
       state: function () {
-        return { muted: muted };
+        return { muted: muted, spent: spent };
       }
     };
   }
@@ -889,7 +893,9 @@ var Core = (function () {
       click: function () {
         if (kind === "flucht") noteKey = "troll_stay";
         else if (kind === "bestaetigung") confirm.click();
-        else if (kind === "ablauf") mute.click();
+        else if (kind === "ablauf") {
+          if (!mute.click() && !mute.state().muted) noteKey = "troll_mute_spent";
+        }
         else if (kind === "laden") {
           if (!loading) {
             loading = true;
@@ -901,7 +907,8 @@ var Core = (function () {
           captchaMessage = "";
         } else if (kind === "falsch") {
           player.next();
-          player.setGain(louder(player.gain()), true);
+          // From what is audible (at least the floor), so a slider at 0 still gets a real +10 percent.
+          player.setGain(louder(Math.max(player.gain(), typeof o.minGain === "number" ? o.minGain : 0)), true);
         }
         return notify();
       },
@@ -1165,11 +1172,13 @@ var Core = (function () {
       setReadOnly: function (b) {
         readOnly = !!b;
         if (!readOnly || !tracks.length || on) return;
+        // A fade out may still be running (switched off a moment ago): it would end with pause() and volume 0.
+        stopFade();
         on = true;
         blocked = false;
         failures = 0;
         if (current < 0 || ended) playNew(level);
-        else if (!playing) {
+        else {
           audio.volume = level;
           callPlay();
         }

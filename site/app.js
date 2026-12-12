@@ -578,7 +578,13 @@
 
   function onMouseMove(e) {
     var now = new Date().getTime();
-    if (now - lastMove < 40 || !flee) return;
+    if (!flee) return;
+    // All flights used: nothing moves any more, so the listener (and its measuring) ends here.
+    if (flee.finished()) {
+      document.removeEventListener("mousemove", onMouseMove, false);
+      return;
+    }
+    if (now - lastMove < 40) return;
     lastMove = now;
     var chip = $("soundChip");
     var r = chip.getBoundingClientRect();
@@ -612,6 +618,7 @@
       rnd: Math.random,
       t: t,
       muteMs: CONFIG.troll.muteMs,
+      minGain: CONFIG.troll.minGain,
       onChange: renderView
     });
     if (kind === "flucht") {

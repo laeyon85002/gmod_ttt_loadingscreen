@@ -199,8 +199,7 @@ test("A2: a prankee's music never stays below minGain times the damped volume (a
     var base = 0.3;
     var limit = base * FLOOR - 1e-9;
     var troll = Core.createButtonTroll(kind, { player: rig.player, timers: rig.timers, rnd: lcg(11), t: LANG.de, muteMs: 5000 });
-    var below = 0;
-    var longest = 0;
+    var total = 0;
     for (var step = 0; step < 400; step++) {
       var i = step % 9;
       if (i === 0) troll.click();
@@ -212,14 +211,10 @@ test("A2: a prankee's music never stays below minGain times the damped volume (a
       if (i === 6) rig.player.setGain(0);
       if (i === 7) rig.player.toggle();
       rig.timers.advance(250);
-      if (rig.audio.volume < limit) {
-        below += 250;
-        if (below > longest) longest = below;
-      } else {
-        below = 0;
-      }
+      if (rig.audio.volume < limit) total += 250;
     }
-    assert.ok(longest <= 5000, kind + " below the limit for " + longest + " ms");
+    // Review finding 1/3: the share below the limit over the whole time counts, not the longest stretch.
+    assert.ok(total <= 5000, kind + " below the limit for " + total + " ms in all (100 s of clicking)");
     assert.strictEqual(rig.player.state().on, true, kind + " music still on");
   });
 });
@@ -307,7 +302,74 @@ test("A3 expiring mute: back after 5 s with the injected clock and the hint", fu
   assert.strictEqual(events[events.length - 1].expired, true);
   assert.strictEqual(events[0].muted, true);
   m.click();
-  assert.strictEqual(m.state().muted, true, "can be started again");
+  assert.strictEqual(m.state().muted, false, "one mute per load: after the expiry a click does not mute again");
+  assert.strictEqual(m.state().spent, true);
+  assert.strictEqual(timers.pending(), 0);
+});
+
+test("Review 1: with endless clicking the mute prank silences at most 5 s of 60 s, the second click shows the spent hint", function () {
+  var rig = makePlayer({});
+  rig.player.start();
+  rig.player.setReadOnly(true);
+  rig.player.setFloor(FLOOR);
+  var troll = Core.createButtonTroll("ablauf", { player: rig.player, timers: rig.timers, rnd: lcg(1), t: LANG.de, muteMs: 5000 });
+  var silent = 0;
+  for (var i = 0; i < 600; i++) {
+    troll.click();
+    rig.timers.advance(100);
+    if (rig.audio.volume < 0.3 * FLOOR - 1e-9) silent += 100;
+  }
+  assert.ok(silent <= 5000, "muted " + silent + " ms of 60 s");
+  assert.strictEqual(troll.view().note, LANG.de.troll_mute_spent);
+  assert.ok(LANG.de.troll_mute_spent && LANG.en.troll_mute_spent && LANG.de.troll_mute_spent !== LANG.en.troll_mute_spent);
+});
+
+test("Review 2: switching off, then the plan turns the player into a prankee during the fade: the music keeps playing", function () {
+  var rig = makePlayer({});
+  var paused = false;
+  rig.audio.play = function () { paused = false; };
+  rig.audio.pause = function () { paused = true; };
+  rig.player.start();
+  rig.timers.advance(1000);
+  rig.player.toggle();
+  rig.timers.advance(200);
+  rig.player.setReadOnly(true);
+  rig.player.setFloor(FLOOR);
+  rig.timers.advance(2000);
+  assert.strictEqual(rig.player.state().on, true);
+  assert.strictEqual(paused, false, "not paused");
+  assert.ok(Math.abs(rig.audio.volume - 0.3) < 1e-9, "volume back at the level, was " + rig.audio.volume);
+});
+
+test("Review 2: the same when the fade has already ended (paused): the prankee gets the music back", function () {
+  var rig = makePlayer({});
+  var paused = false;
+  rig.audio.play = function () { paused = false; };
+  rig.audio.pause = function () { paused = true; };
+  rig.player.start();
+  rig.timers.advance(1000);
+  rig.player.toggle();
+  rig.timers.advance(1000);
+  assert.strictEqual(paused, true);
+  rig.player.setReadOnly(true);
+  rig.timers.advance(1000);
+  assert.strictEqual(paused, false);
+  assert.strictEqual(rig.player.state().on, true);
+});
+
+test("Review 6: the wrong button raises from the effective gain (at least minGain), not from the raw slider", function () {
+  var rig = makePlayer({});
+  rig.player.start();
+  rig.player.setReadOnly(true);
+  rig.player.setFloor(FLOOR);
+  rig.player.setGain(0);
+  var troll = Core.createButtonTroll("falsch", { player: rig.player, timers: rig.timers, rnd: lcg(1), t: LANG.de, minGain: FLOOR });
+  troll.click();
+  assert.ok(Math.abs(rig.player.gain() - 0.5) < 1e-9, "gain " + rig.player.gain());
+});
+
+test("Review 7: the English second question reads Absolutely sure, not Quite sure", function () {
+  assert.strictEqual(LANG.en.confirm_questions[1], "Absolutely sure?");
 });
 
 test("A3 expiring mute: through the button prank the player is muted and comes back with the hint text", function () {
@@ -620,6 +682,8 @@ test("R4/R6: app.js animates only with requestAnimationFrame, throttles mousemov
   assert.ok(!/setInterval/.test(section), "no permanent timer in the prank code");
   assert.ok(/now - lastMove < 40/.test(appSrc), "mousemove is throttled");
   assert.ok(/Core\.funPlan\(/.test(appSrc) && /Core\.createButtonTroll\(/.test(appSrc));
+  assert.ok(/minGain: CONFIG\.troll\.minGain/.test(appSrc), "the wrong button gets the floor");
+  assert.ok(/flee\.finished\(\)/.test(appSrc) && /removeEventListener\("mousemove", onMouseMove/.test(appSrc), "the listener ends with the last flight");
   assert.ok(/music\.setReadOnly\(true\)/.test(appSrc) && /music\.setFloor\(CONFIG\.troll\.minGain\)/.test(appSrc));
   assert.ok(!/trollOut|giveUpMs|createEscape/.test(appSrc + htmlSrc + cssSrc));
 });
