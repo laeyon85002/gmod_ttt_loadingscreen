@@ -175,3 +175,84 @@ gerade geschrieben), löschte eine gesendete leere Liste alle Namen. Vorschlag: 
 **P22 Apollo-Text über 100 %.**
 Spec „Umgerechnete Spielzeit“. Ab 76 h steht „Du hast 3 315 % davon geschafft“. Vorschlag: ab
 100 % „{n} Mal zum Mond“.
+
+## Delta-Prüfung
+
+Opus, 2026-12-12, Delta `2ac9053..fab0431` (`spec.md`, `plan.md`, `tasks.md`), dazu
+`worker/src/core/ingest.js`, `worker/src/app.js` und das Addon von 001 gelesen. Gesucht nur neue
+kritische Fehler (Datenverlust, Blockade, Gratis-Stufe).
+
+**P1 gelöst.** Minuten gehen getrennt von Zusatzdaten, Online und Karten; jede Art ist für sich
+„alles oder nichts“. Antworttabelle durchgespielt:
+- `400`/`413`: Minuten und Zusatzdaten verworfen, Online und Karten ebenso. Kein Kreislauf mehr.
+- `401`/`403`: Minuten zurück, gedeckelt (≤ 60 je Spieler wie 001); Zusatzdaten zurück, gedeckelt.
+- `429`, 5xx, Netzfehler: Minuten zurück wie 001; Zusatzdaten höchstens 3 Versuche (siehe D3).
+- Neustart: `pending.json` unverändert; `pending_stats.json` mit Werten im Flug, beim Einlesen
+  gedeckelt. Ein Fehler in den Zusatzdaten erreicht die Minutenmeldung nicht mehr.
+Die Minutenmeldung selbst kann nur mit Werten aus 001 ankommen (Minuten ≤ 60, Team aus zwei
+festen Gruppen), also nicht ungültig werden. Keine Restblockade der Spielzeit gefunden.
+
+**P2 gelöst** (Todesart und Rückgriff auf die aktive Waffe hängen an der Schadensart, A0 misst
+vorher, A1 testet den Schubs-Sturz). **P3 gelöst** (`players` ist schon in 001 optional, im
+Plan festgelegt, W1-Fälle). **P4 gelöst** (feste Höhen, Höchstlängen per Test, Wegfall der
+Online-Karte). **P5 gelöst** (`flex: 0 0 auto`, feste Höhe von `.side`, `scrollHeight` je
+Kachel). **P6 in der Wirkung gelöst:** Die Messung in W4 läuft weiter nur lokal, der echte Wert
+kommt erst mit `wrangler tail` nach dem Deploy; eine zu große Meldung blockiert aber nichts mehr
+(Karten und Zusatzdaten höchstens 3 Versuche). Dass ein `batch()` als eine Abfrage zählt, stützt
+der Betrieb von 001 (Minutenmeldung mit bis zu etwa 130 Anweisungen). **P7 gelöst** (`logic.lua`
+mit `wasmoon`, A1 vor A2).
+
+Zählung Delta: 0 kritisch, 4 wichtig, 3 gering.
+
+### Wichtig
+
+**D1 `weapons` bis 32, das Addon schickt bis zu 128 Klassen.**
+Plan, Tabelle „Gemeinsame Grenzen“, Zeile `weapons`. Der Dienst nimmt 0–32 Einträge, die Spalte
+„Addon“ sagt nur „Klassen aus `weaponHits` dieser Meldung“; das sind bis zu 16 × 8 = 128.
+Fehlerfall: Nach einem Ausfall oder dem ersten Teil nach einem Mapwechsel mit
+`pending_stats.json` stehen 33 verschiedene getroffene Klassen im ersten Teil; `400`, und die
+Zähler von 16 Spielern samt Minuten je Map sind verworfen. Das widerspricht „eine `400` nur bei
+einem Fehler im Addon“. Vorschlag: Addon schickt höchstens 32 Namen je Meldung (Rest in der
+nächsten, erst nach `2xx` als gemeldet markiert), A1-Fall mit 33 Klassen.
+
+**D2 Antworttabelle lässt andere Codes offen.**
+Plan „Melden und Fehler“, Tasks A1 `classifyResponse`. Nicht geregelt: `404`, `405`, `3xx` und
+sonstige 4xx. Fehlerfall: Die URL in `config.json` zeigt auf Pages statt auf den Worker (`404`
+bzw. `405`); ein Umsetzer, der „4xx außer 401/403/429 = verwerfen“ baut, verwirft dann jede
+Minutenmeldung, solange die Konfiguration falsch ist. 001 legte in diesem Fall zurück.
+Vorschlag: „alles außer 2xx, `400` und `413` wie `401`“ in die Tabelle, A1 testet `404` → `retry`.
+
+**D3 „Höchstens 3 Versuche“ für Zusatzdaten ist nicht umsetzbar beschrieben und nicht getestet.**
+Plan „Melden und Fehler“, Zeile `429`/5xx. Die Werte gehen zurück in den Speicher, der nächste
+Takt baut die Teile neu aus dem Speicher; ein Zähler „je Teil“ hat danach keinen Bezug mehr.
+`classifyResponse` liefert nur `retry`, A1 prüft das Verwerfen nach dem dritten Versuch nicht.
+Fehlerfall: Ein Wert, an dem `applyIngest` immer mit `503` scheitert (P6, oder ein Fehler im
+Schreibweg), hält die Zusatzdaten dieser 16 Spieler dauerhaft fest; neue Werte laufen in die
+Deckel und gehen verloren. Vorschlag: Versuchszähler je SteamID64 (bzw. für `mapMinutes`/`weapons`
+je Meldung) im Speicher, nach dem dritten `retry` verwerfen; A1-Fall dafür.
+
+**D4 Minuten je Map „an derselben Stelle wie `AddBuffered`“ zählt doppelt.**
+Plan „Minuten je Map“, Tasks A5. `AddBuffered` läuft in 001 auch beim Zurücklegen nach einer
+gescheiterten Meldung (`sv_loadingscreen_report.lua` Zeile 121) und in `LoadPending`. Fehlerfall: Wird die Map-Minute
+dort (oder in `AddBuffered` selbst) gebucht, zählt jeder Fehlversuch die Minuten erneut, bei einem
+Tag `503` bis zum Deckel 10 000; nach einem Mapwechsel bucht `LoadPending` die Minuten der alten
+Map auf die neue (Zeile 231). Vorschlag: nur in `Account` und bei den beiden Rundungen (Verlassen, `ShutDown`)
+buchen, nie beim Zurücklegen oder Einlesen; A1-Fall bzw. Hinweis in A5.
+
+### Gering
+
+**D5 Lua 5.4 lässt Funktionen durch, die GMod nicht kennt.** Plan „Lua-Tests ohne GMod“. Der Test
+scheitert an GLua-Syntax, aber nicht an `table.unpack`, `utf8`, `math.type`, `math.tointeger` oder
+`string.pack`, die es in LuaJIT nicht gibt. Vorschlag: im Test diese Globals vor dem Laden auf
+`nil` setzen.
+
+**D6 Doppelte Kartennamen nach Kleinschreibung.** Plan „Gemeinsame Grenzen“, `maps` und
+`mapMinutes`. Ob der Dienst Doppelte vor oder nach dem Kleinschreiben prüft, steht nicht da;
+`TTT_X` und `ttt_x` in `maps.json` ergäben bei jedem Mapstart `400` für die Kartenliste, und
+summierte `mapMinutes` zweier Schreibweisen können 10 000 überschreiten. Vorschlag: Addon schreibt
+klein und fasst zusammen, Dienst prüft nach dem Kleinschreiben.
+
+**D7 `hitWeapon` prüft die Schadensart nur beim Rückgriff (Vermutung).** Plan „Zähler“. Ist bei
+Sturz nach Stoß der Inflictor die Waffe des Schubsers statt des Schubsers selbst (A0 misst das),
+zählt der Sturz als Treffer der Brechstange, entgegen der Spec. Vorschlag: A1-Fall „`DMG_FALL`
+mit Waffe als Inflictor → `nil`“ und dieselbe Schadensart-Regel auch für den Inflictor-Zweig.
