@@ -273,7 +273,7 @@ test("A3 dice: the value is always within 0..1 and follows the random value", fu
 // ---------------------------------------------------------------- config
 
 test("config: the list keeps its format, minGain and the flee settings exist, the way out is gone", function () {
-  assert.strictEqual(CONFIG.troll.fleeMax, 3);
+  assert.strictEqual(CONFIG.troll.fleeMax, undefined, "spec 007: the flight never ends");
   assert.strictEqual(CONFIG.troll.minGain, 0.4);
   CONFIG.troll.steamIds.forEach(function (id) { assert.ok(/^7656119[0-9]{10}$/.test(id), id); });
 });

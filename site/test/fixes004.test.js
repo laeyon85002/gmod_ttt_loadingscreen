@@ -42,7 +42,7 @@ test("review 1/2/8: hint under the sound pill, no accent-color, no dead rule", f
   assert.ok(/-webkit-slider-thumb/.test(css) && /-webkit-slider-runnable-track/.test(css));
   assert.ok(/-webkit-appearance: none/.test(css));
   var rule = css.match(/\.musictitle \{[^}]*\}/)[0];
-  assert.ok(!/position:\s*absolute/.test(rule) && /margin-left: auto/.test(rule), "right-aligned in the flow under the pill");
+  assert.ok(!/position:\s*absolute/.test(rule) && !/text-align: right/.test(rule), "spec 007: left aligned in the hint box over the slogan line");
   var hints = html.match(/<div class="hints">[\s\S]*?<\/div>\s*<\/div>/)[0];
   assert.ok(/id="musicTitle"/.test(hints) && /id="trollNote"/.test(hints), "hint and prank note share one box");
   assert.ok(/\.musictitle:not\(\.hide\) \+ \.trollnote/.test(css), "hint has priority over the prank note");

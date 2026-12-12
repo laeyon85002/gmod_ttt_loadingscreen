@@ -142,6 +142,15 @@
 
   var music = null;
 
+  // A hint (blocked music, prank note) takes the place of the slogan: the slogan is hidden, not removed, so the tile keeps its height.
+  function syncSlogan() {
+    var title = $("musicTitle").className.indexOf("hide") < 0 ? $("musicTitle").textContent : "";
+    var note = $("trollNote").className.indexOf("hide") < 0 ? $("trollNote").textContent : "";
+    var node = $("slogan");
+    var cls = (" " + node.className + " ").replace(" gone ", " ").replace(/^\s+|\s+$/g, "");
+    node.className = Core.sloganHidden(title, note) ? (cls ? cls + " gone" : "gone") : cls;
+  }
+
   function renderMusic() {
     if (!music) return;
     var s = music.state();
@@ -157,6 +166,7 @@
     $("musicTitle").textContent = text;
     $("musicTitle").setAttribute("title", text);
     show("musicTitle", text !== "");
+    syncSlogan();
     var vol = $("volume");
     var dimNodes = [vol, $("troll")];
     for (var di = 0; di < dimNodes.length; di++) {
@@ -540,8 +550,9 @@
     var note = $("trollNote");
     note.textContent = v.note;
     show("trollNote", v.note !== "");
+    syncSlogan();
     if (noteTimer) window.clearTimeout(noteTimer);
-    noteTimer = v.note ? window.setTimeout(function () { show("trollNote", false); }, 6000) : null;
+    noteTimer = v.note ? window.setTimeout(function () { show("trollNote", false); syncSlogan(); }, 6000) : null;
   }
 
   // Language change: the prank texts follow.
@@ -579,15 +590,12 @@
   function onMouseMove(e) {
     var now = new Date().getTime();
     if (!flee) return;
-    // All flights used: nothing moves any more, so the listener (and its measuring) ends here.
-    if (flee.finished()) {
-      document.removeEventListener("mousemove", onMouseMove, false);
-      return;
-    }
     if (now - lastMove < 40) return;
     lastMove = now;
     var chip = $("soundChip");
     var r = chip.getBoundingClientRect();
+    // The flight never ends, so the areas are only measured when the mouse is near enough to start a jump.
+    if (Core.rectDistance({ x: r.left, y: r.top, w: r.width, h: r.height }, { x: e.clientX, y: e.clientY }) >= CONFIG.troll.fleeNear) return;
     var res = flee.move({ x: e.clientX, y: e.clientY }, {
       vw: document.documentElement.clientWidth,
       vh: document.documentElement.clientHeight,
@@ -622,7 +630,7 @@
       onChange: renderView
     });
     if (kind === "flucht") {
-      flee = Core.createFlee({ max: CONFIG.troll.fleeMax, near: CONFIG.troll.fleeNear, edge: CONFIG.troll.fleeEdge, rnd: Math.random });
+      flee = Core.createFlee({ near: CONFIG.troll.fleeNear, edge: CONFIG.troll.fleeEdge, rnd: Math.random });
       document.addEventListener("mousemove", onMouseMove, false);
     }
   }

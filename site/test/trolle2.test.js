@@ -569,19 +569,14 @@ test("A3 flee: tiny window still gives a target inside it", function () {
   assert.ok(isFinite(p.x) && isFinite(p.y) && p.x >= 0 && p.y >= 0);
 });
 
-test("A3 flee: counts jumps and ends after max", function () {
-  var flee = Core.createFlee({ max: 2, rnd: lcg(3), near: 80, edge: 16 });
+test("A3 flee: counts jumps, a far mouse does not start one (the flight itself never ends, see trolle3.test.js)", function () {
+  var flee = Core.createFlee({ rnd: lcg(3), near: 80, edge: 16 });
   var geo = { vw: 1920, vh: 1080, x: 1700, y: 20, w: 160, h: 40, locked: [] };
   assert.strictEqual(flee.move({ x: 1000, y: 500 }, geo).fled, false, "far away");
   assert.strictEqual(flee.count(), 0);
   var r1 = flee.move({ x: 1750, y: 40 }, geo);
   assert.strictEqual(r1.fled, true);
-  assert.strictEqual(flee.finished(), false);
-  var r2 = flee.move({ x: r1.x + 10, y: r1.y + 10 }, { vw: 1920, vh: 1080, x: r1.x, y: r1.y, w: 160, h: 40, locked: [] });
-  assert.strictEqual(r2.fled, true);
-  assert.strictEqual(flee.finished(), true);
-  assert.strictEqual(flee.move({ x: r2.x, y: r2.y }, { vw: 1920, vh: 1080, x: r2.x, y: r2.y, w: 160, h: 40, locked: [] }).fled, false);
-  assert.strictEqual(flee.count(), 2);
+  assert.strictEqual(flee.count(), 1);
   assert.strictEqual(Core.createFlee({ rnd: lcg(1) }).move({ x: 0, y: 0 }, { vw: 800, vh: 600, x: 0, y: 0, w: 10, h: 10, locked: [] }).fled, true, "default is to flee");
 });
 
@@ -683,7 +678,6 @@ test("R4/R6: app.js animates only with requestAnimationFrame, throttles mousemov
   assert.ok(/now - lastMove < 40/.test(appSrc), "mousemove is throttled");
   assert.ok(/Core\.funPlan\(/.test(appSrc) && /Core\.createButtonTroll\(/.test(appSrc));
   assert.ok(/minGain: CONFIG\.troll\.minGain/.test(appSrc), "the wrong button gets the floor");
-  assert.ok(/flee\.finished\(\)/.test(appSrc) && /removeEventListener\("mousemove", onMouseMove/.test(appSrc), "the listener ends with the last flight");
   assert.ok(/music\.setReadOnly\(true\)/.test(appSrc) && /music\.setFloor\(CONFIG\.troll\.minGain\)/.test(appSrc));
   assert.ok(!/trollOut|giveUpMs|createEscape/.test(appSrc + htmlSrc + cssSrc));
 });
@@ -700,7 +694,7 @@ test("R7: the prank dialog, the ghost of the fleeing pill and the note exist, no
   assert.ok(/id="trollDlg"/.test(htmlSrc) && /id="trollNote"/.test(htmlSrc));
   assert.ok(/\.soundpill\.away/.test(cssSrc) && /\.soundpill\.ghost/.test(cssSrc) && /\.trolldlg/.test(cssSrc));
   assert.ok(!/accent-color/.test(cssSrc));
-  assert.ok(/\.trollnote \{[^}]*position: absolute/.test(cssSrc), "the note lies over the slogan line, the tile never grows");
+  assert.ok(/\.brand \.hints \{[^}]*position: absolute/.test(cssSrc), "the note lies over the slogan line, the tile never grows");
 });
 
 test("Leon 2026-12-12: the prank dialog sits left of the server tile, outside the clipping side column", function () {

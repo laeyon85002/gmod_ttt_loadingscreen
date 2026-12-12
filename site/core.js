@@ -506,6 +506,11 @@ var Core = (function () {
     return { text: "", label: label };
   }
 
+  // The hint lines (blocked music, prank note) take the place of the slogan: it is hidden while one of them shows.
+  function sloganHidden(title, note) {
+    return !!(title || note);
+  }
+
   // Which speaker the music button draws: "off" (struck through), "mute" (slider at 0), "low", "high".
   function speakerIcon(s, gain) {
     if (!s.on || s.blocked || s.muted) return "off";
@@ -703,6 +708,7 @@ var Core = (function () {
 
   // A new top left corner for the pill: inside the window with the margin, off the locked areas, at least near px from the mouse.
   // geo: vw, vh (window), w, h (the pill), edge, near, locked (list of rectangles), mouse.
+  // 60 random picks first; if none fits, a grid over the whole window; if even that fails, the best pick.
   function fleeTarget(geo, rnd) {
     var edge = typeof geo.edge === "number" && geo.edge >= 0 ? geo.edge : 16;
     var near = typeof geo.near === "number" ? geo.near : 80;
@@ -711,41 +717,47 @@ var Core = (function () {
     var maxY = Math.max(edge, geo.vh - geo.h - edge);
     var best = null;
     var bestScore = -1;
-    for (var i = 0; i < 60; i++) {
-      var x = edge + Math.min(Math.floor(rnd() * (maxX - edge + 1)), maxX - edge);
-      var y = edge + Math.min(Math.floor(rnd() * (maxY - edge + 1)), maxY - edge);
+    function fits(x, y) {
       var rect = { x: x, y: y, w: geo.w, h: geo.h };
       var free = true;
       for (var k = 0; k < locked.length; k++) if (rectsOverlap(rect, locked[k])) free = false;
       var d = geo.mouse ? rectDistance(rect, geo.mouse) : near;
-      if (free && d >= near) return { x: x, y: y };
+      if (free && d >= near) return true;
       var score = (free ? 1e6 : 0) + d;
       if (score > bestScore) {
         bestScore = score;
         best = { x: x, y: y };
       }
+      return false;
+    }
+    for (var i = 0; i < 60; i++) {
+      var x = edge + Math.min(Math.floor(rnd() * (maxX - edge + 1)), maxX - edge);
+      var y = edge + Math.min(Math.floor(rnd() * (maxY - edge + 1)), maxY - edge);
+      if (fits(x, y)) return { x: x, y: y };
+    }
+    for (var gy = edge; gy <= maxY; gy += 24) {
+      for (var gx = edge; gx <= maxX; gx += 24) {
+        if (fits(gx, gy)) return { x: gx, y: gy };
+      }
     }
     return best;
   }
 
-  // The fleeing pill: when the mouse comes closer than near px it jumps somewhere else in the window, max times per load.
+  // The fleeing pill: when the mouse comes closer than near px it jumps to a spot at least far px (standard twice near)
+  // from the mouse, as often as it takes: the flight never ends.
   // geo for move: vw, vh, the pill (x, y, w, h) and the locked areas.
   function createFlee(o) {
-    var max = o && typeof o.max === "number" ? o.max : 3;
     var near = o && typeof o.near === "number" ? o.near : 80;
+    var far = o && typeof o.far === "number" ? o.far : near * 2;
     var edge = o && typeof o.edge === "number" ? o.edge : 16;
     var rnd = (o && o.rnd) || Math.random;
     var used = 0;
     return {
       move: function (mouse, geo) {
-        if (used >= max) return { fled: false };
         if (rectDistance({ x: geo.x, y: geo.y, w: geo.w, h: geo.h }, mouse) >= near) return { fled: false };
         used++;
-        var p = fleeTarget({ vw: geo.vw, vh: geo.vh, w: geo.w, h: geo.h, edge: edge, near: near, locked: geo.locked, mouse: mouse }, rnd);
+        var p = fleeTarget({ vw: geo.vw, vh: geo.vh, w: geo.w, h: geo.h, edge: edge, near: far, locked: geo.locked, mouse: mouse }, rnd);
         return { fled: true, x: p.x, y: p.y };
-      },
-      finished: function () {
-        return used >= max;
       },
       count: function () {
         return used;
@@ -1273,6 +1285,7 @@ var Core = (function () {
     musicVolume: musicVolume,
     musicTitle: musicTitle,
     musicView: musicView,
+    sloganHidden: sloganHidden,
     speakerIcon: speakerIcon,
     createMusicStore: createMusicStore,
     createMusicPlayer: createMusicPlayer,
