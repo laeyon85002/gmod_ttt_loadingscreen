@@ -113,6 +113,23 @@ function M.validSteamId(s)
 	return type(s) == "string" and #s == 17 and string.sub(s, 1, 7) == "7656119" and not string.find(s, "%D")
 end
 
+-- The ID a player counts under, or nil when he does not count. Humans count by their SteamID64.
+-- Bots count only in test runs (config.json countBots) and then under a made-up but valid ID
+-- built from the entity index (76561199900000000 + index).
+function M.playerId(steamId64, isBot, index, countBots)
+	if not isBot then
+		if M.validSteamId(steamId64) then return steamId64 end
+
+		return nil
+	end
+
+	if countBots == true and type(index) == "number" and index >= 1 and index <= 9999 then
+		return "7656119" .. string.format("%010d", 9900000000 + math.floor(index))
+	end
+
+	return nil
+end
+
 function M.validClass(s)
 	return type(s) == "string" and #s >= 1 and #s <= LIMITS.className and not string.find(s, "[^A-Za-z0-9_]")
 end

@@ -40,7 +40,7 @@ return function(ctx)
 	end
 
 	local function Human(ent)
-		return IsValid(ent) and ent:IsPlayer() and not ent:IsBot()
+		return ctx.PlayerId(ent) ~= nil
 	end
 
 	local function ActiveClass(ply)
@@ -78,7 +78,7 @@ return function(ctx)
 			firstDeathDone = true
 
 			if Human(ply) then
-				logic.addCount(state, ply:SteamID64(), "firstDeaths", 1)
+				logic.addCount(state, ctx.PlayerId(ply), "firstDeaths", 1)
 			end
 		end
 
@@ -90,11 +90,11 @@ return function(ctx)
 		local kind = logic.deathKind(dmginfo:GetDamageType(), WeaponClass(dmginfo, attacker), FLAGS)
 
 		if kind then
-			logic.addCount(state, ply:SteamID64(), DEATH_FIELDS[kind], 1)
+			logic.addCount(state, ctx.PlayerId(ply), DEATH_FIELDS[kind], 1)
 		end
 
 		if Human(attacker) and attacker ~= ply and attacker.IsInTeam and attacker:IsInTeam(ply) then
-			logic.addCount(state, attacker:SteamID64(), "teamkills", 1)
+			logic.addCount(state, ctx.PlayerId(attacker), "teamkills", 1)
 		end
 	end)
 
@@ -119,10 +119,10 @@ return function(ctx)
 			hitSeen = {}
 		end
 
-		local key = attacker:SteamID64() .. ">" .. ent:SteamID64() .. ">" .. class
+		local key = ctx.PlayerId(attacker) .. ">" .. ctx.PlayerId(ent) .. ">" .. class
 		if hitSeen[key] then return end
 
 		hitSeen[key] = true
-		logic.addHit(state, attacker:SteamID64(), class, 1)
+		logic.addHit(state, ctx.PlayerId(attacker), class, 1)
 	end)
 end

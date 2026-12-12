@@ -27,8 +27,17 @@ return function(ctx)
 
 		return {
 			url = string.TrimRight(parsed.url, "/"),
-			token = parsed.token
+			token = parsed.token,
+			-- Test switch for test runs only: bots count like humans (counters, distance, online).
+			countBots = parsed.countBots == true
 		}
+	end
+
+	-- The ID a player counts under (SteamID64, or a made-up one for bots with countBots), or nil.
+	function ctx.PlayerId(ply)
+		if not (IsValid(ply) and ply:IsPlayer()) then return nil end
+
+		return ctx.logic.playerId(ply:SteamID64(), ply:IsBot(), ply:EntIndex(), ctx.config ~= nil and ctx.config.countBots)
 	end
 
 	-- Posts a JSON body to the ingest endpoint; onDone gets the HTTP code (0 when the request failed).

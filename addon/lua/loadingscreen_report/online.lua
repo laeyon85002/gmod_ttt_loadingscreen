@@ -41,13 +41,13 @@ return function(ctx)
 	end
 
 	hook.Add("PlayerInitialSpawn", "loadingscreen_report_online_join", function(ply)
-		if not ply:IsBot() then
+		if ctx.PlayerId(ply) then
 			Changed()
 		end
 	end)
 
 	hook.Add("PlayerDisconnected", "loadingscreen_report_online_leave", function(ply)
-		if not ply:IsBot() then
+		if ctx.PlayerId(ply) then
 			Changed()
 		end
 	end)

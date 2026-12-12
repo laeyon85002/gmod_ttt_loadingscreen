@@ -42,7 +42,7 @@ const FAKE_GMOD = String.raw`
   util = { TableToJSON = json, JSONToTable = function(s) return _json[s] end }
   HTTP = function(req) _http[#_http + 1] = req end
   game = { GetMap = function() return "ttt_test" end }
-  player = { GetHumans = function() return _humans end }
+  player = { GetHumans = function() return _humans end, GetAll = function() return _humans end }
   engine = { TickCount = function() return _tick end }
   weapons = { GetStored = function(c) return _weapons[c] end }
 
@@ -52,6 +52,7 @@ const FAKE_GMOD = String.raw`
     local p = { team = o.team, weapon = o.weapon, bot = o.bot or false }
     function p.IsPlayer() return true end
     function p.IsBot() return p.bot end
+    function p.EntIndex() return o.index or 1 end
     function p.IsWeapon() return false end
     function p.GetClass() return "player" end
     function p.SteamID64() return id end
@@ -297,6 +298,28 @@ gt("maps: a missing file sends nothing", async ({ L, parsed }) => {
     for _, s in ipairs(_simple) do if s.delay == 15 then s.fn() end end
   `);
   assert.equal((await parsed()).filter((b) => b.maps).length, 0);
+});
+
+gt("countBots in config.json lets bots count in counters, distance and online", async ({ L, parsed }) => {
+  await L.run(`
+    _json["CFG"].countBots = true
+    startAddon()
+    _round = ROUND_ACTIVE
+    callHook("TTTBeginRound")
+    local bot = mkPlayer("90071996842377216", { bot = true })
+    callHook("PlayerInitialSpawn", bot)
+    callHook("DoPlayerDeath", bot, WORLD, mkDamage(DMG_DROWN, WORLD, WORLD))
+    local first
+    for _, s in ipairs(_simple) do if s.delay == 120 then first = s end end
+    first.fn()
+    tick()
+  `);
+  const bodies = await parsed();
+  const extras = bodies.find((b) => b.stats);
+  assert.equal(extras.stats[0].id, "76561199900000001");
+  assert.equal(extras.stats[0].deathsDrown, 1);
+  assert.equal(extras.stats[0].firstDeaths, 1);
+  assert.deepEqual(bodies.find((b) => b.online), { online: ["76561199900000001"] });
 });
 
 gt("shutdown saves minutes and extras, nothing else is sent", async ({ L }) => {

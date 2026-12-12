@@ -321,6 +321,18 @@ lt("patterns: class, map and SteamID64", async (L) => {
   assert.equal(await check("validSteamId", `nil`), false);
 });
 
+lt("playerId: humans by SteamID64, bots only with countBots as a made-up valid ID", async (L) => {
+  const id = (s, bot, index, count) => L.run(`return logic.playerId(${s}, ${bot}, ${index}, ${count})`);
+  assert.equal(await id(`"76561198000000001"`, "false", 3, "false"), "76561198000000001");
+  assert.equal(await id(`"76561198000000001"`, "false", 3, "true"), "76561198000000001");
+  assert.equal(await id(`"0"`, "false", 3, "true"), null);
+  assert.equal(await id(`"90071996842377216"`, "true", 3, "false"), null);
+  assert.equal(await id(`nil`, "true", 3, "nil"), null);
+  assert.equal(await id(`"90071996842377216"`, "true", 3, "true"), "76561199900000003");
+  assert.equal(await id(`"90071996842377216"`, "true", 0, "true"), null);
+  assert.equal(await L.run(`return logic.validSteamId(logic.playerId("0", true, 31, true))`), true);
+});
+
 // ---------------------------------------------------------------------------------------------
 // chunk, online, maps
 

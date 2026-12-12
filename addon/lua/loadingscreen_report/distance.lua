@@ -6,8 +6,8 @@ return function(ctx)
 	local last = {} -- [steamid64] = last sample {x, y, z, ground}
 
 	local function Sample()
-		for _, ply in ipairs(player.GetHumans()) do
-			local id = ply:SteamID64()
+		for _, ply in ipairs((ctx.config.countBots and player.GetAll() or player.GetHumans())) do
+			local id = ctx.PlayerId(ply)
 			local walking = ply.IsTerror and ply:IsTerror() and ply:GetMoveType() == MOVETYPE_WALK and not ply:InVehicle()
 
 			if id and walking then
@@ -35,8 +35,10 @@ return function(ctx)
 
 	-- Spawn, death and leaving start a new reference point.
 	local function Reset(ply)
-		if IsValid(ply) and ply:IsPlayer() then
-			last[ply:SteamID64()] = nil
+		local id = ctx.PlayerId(ply)
+
+		if id then
+			last[id] = nil
 		end
 	end
 

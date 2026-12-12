@@ -164,18 +164,18 @@ return function(ctx)
 	end
 
 	hook.Add("PlayerInitialSpawn", "loadingscreen_report_start", function(ply)
-		if ply:IsBot() then return end
+		if not ctx.PlayerId(ply) then return end
 
-		sessions[ply:SteamID64()] = {
+		sessions[ctx.PlayerId(ply)] = {
 			mark = os.time(),
 			secs = 0
 		}
 	end)
 
 	hook.Add("PlayerDisconnected", "loadingscreen_report_stop", function(ply)
-		if ply:IsBot() then return end
+		if not ctx.PlayerId(ply) then return end
 
-		local id = ply:SteamID64()
+		local id = ctx.PlayerId(ply)
 		local session = id and sessions[id]
 		if not session then return end
 
