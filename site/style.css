@@ -22,7 +22,7 @@ body { font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #eef; backgr
 .mapname { font-size: 5.6vw; font-weight: 800; line-height: 1.05; margin-top: 1vh; text-shadow: 0 6px 30px rgba(0, 0, 0, .6); }
 .mapname.long { font-size: 4.2vw; }
 .mapname.xlong { font-size: 3vw; }
-.mapname small { font-size: .29em; font-weight: 400; color: #a9a2c4; letter-spacing: .02em; vertical-align: .35em; text-shadow: none; }
+.mapname small { display: block; margin-top: .25em; font-size: .29em; font-weight: 400; line-height: 1.2; color: #a9a2c4; letter-spacing: .02em; text-shadow: none; }
 .prog { margin-top: 5vh; }
 .prog .top { display: flex; justify-content: space-between; align-items: baseline; }
 .pct { font-size: 3.2vw; font-weight: 800; }
