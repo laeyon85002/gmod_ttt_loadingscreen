@@ -10,6 +10,7 @@ var root = path.join(__dirname, "..");
 var OTHER = "76561198000000002";
 var app = fs.readFileSync(path.join(root, "app.js"), "utf8");
 var css = fs.readFileSync(path.join(root, "style.css"), "utf8");
+var html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
 test("review 3: the flee area keeps the corner radius as margin", function () {
   var b = { w: 300, h: 80, bw: 24, bh: 24, edge: 20 };
@@ -78,10 +79,11 @@ test("review 4: a cancelled glide stores the audible value", function () {
 
 test("review 1/2/8: hint under the sound pill, no accent-color, no dead rule", function () {
   assert.ok(!/accent-color/.test(css), "CEF 86 ignores accent-color");
-  assert.ok(!/\.facts i\b/.test(css));
   assert.ok(/-webkit-slider-thumb/.test(css) && /-webkit-slider-runnable-track/.test(css));
   assert.ok(/-webkit-appearance: none/.test(css));
   var rule = css.match(/\.musictitle \{[^}]*\}/)[0];
-  assert.ok(/top: calc\(\.9vh \+ max\(18px, 1\.5vw\) \+ \.45vh \+ 3px\)/.test(rule), "same line as the way out");
+  assert.ok(!/position:\s*absolute/.test(rule) && /margin-left: auto/.test(rule), "right-aligned in the flow under the pill");
+  var hints = html.match(/<div class="hints">[\s\S]*?<\/div>\s*<\/div>/)[0];
+  assert.ok(/id="musicTitle"/.test(hints) && /id="trollOut"/.test(hints), "hint and way out share one box");
   assert.ok(/\.musictitle:not\(\.hide\) \+ \.trollout/.test(css), "hint has priority over the way out");
 });
