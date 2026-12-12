@@ -29,6 +29,13 @@ export const MAX_ONLINE = 64;
 export const MAX_MAPS = 256;
 export const MAX_DISPLAY_NAME_CHARS = 64;
 
+// Spec 005: role list of the server (plan 005, "Gemeinsame Grenzen").
+export const MAX_ROLES = 64;
+export const MAX_ROLE_LABEL_CHARS = 32;
+export const MAX_MODE_CHARS = 16;
+export const ROLE_NAME_PATTERN = /^[a-z0-9_]{1,32}$/;
+export const ROLE_TEAM_PATTERN = /^[a-z0-9_]{1,32}$/;
+
 export const STEAM_ID_PATTERN = /^7656119\d{10}$/;
 export const WEAPON_CLASS_PATTERN = /^[A-Za-z0-9_]{1,64}$/;
 export const MAP_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;

@@ -45,6 +45,11 @@ test("the core modules of spec 002 exist and fall under the core rules", () => {
   for (const n of ["stats.js", "facts.js", "online.js", "names.js", "diff.js"]) assert.ok(names.includes(n), n);
 });
 
+test("the core module of spec 005 exists and falls under the core rules", () => {
+  const names = coreFiles.map((f) => relative(join(root, "core"), f));
+  assert.ok(names.includes("roles.js"), "roles.js");
+});
+
 test("core imports only core modules", () => {
   for (const f of coreFiles) {
     for (const spec of imports(f)) {

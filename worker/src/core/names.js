@@ -1,8 +1,9 @@
 // Names in reports: display names of maps, weapon names, map names and weapon classes. Pure.
 import { MAP_NAME_PATTERN, WEAPON_CLASS_PATTERN, MAX_MAPS, MAX_DISPLAY_NAME_CHARS, asList, isPlainObject } from "./limits.js";
 
-// C0, DEL, C1 and the bidi embedding/override/isolate controls.
-const FORBIDDEN = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
+// C0, DEL, C1, the bidi embedding/override/isolate controls, zero-width and direction marks,
+// the Arabic letter mark, line/paragraph separators and the word joiner.
+const FORBIDDEN = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\u2028\u2029\u2060]/;
 // A high surrogate not followed by a low one, or a low one not preceded by a high one.
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 

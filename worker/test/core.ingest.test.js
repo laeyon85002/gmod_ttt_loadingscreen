@@ -84,6 +84,7 @@ test("parseIngest tolerates GMod JSON quirks: empty object as empty list, missin
     weapons: null,
     online: null,
     maps: null,
+    roles: null,
   });
   assert.deepEqual(ok({ staff: [{ id: A, group: "admin" }] }).players, []);
 });

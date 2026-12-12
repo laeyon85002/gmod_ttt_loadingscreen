@@ -47,7 +47,7 @@ test("validName rejects control characters, bidi controls and lone surrogates", 
   ];
   for (const v of bad) assert.equal(validName(v, 64), null, JSON.stringify(v));
   assert.equal(validName("a b", 64), "a b", "no-break space is no control character");
-  assert.equal(validName("a b", 64), "a b");
+  assert.equal(validName("a b", 64), null, "paragraph separator is rejected since the 005 review");
 });
 
 test("validName from JSON: an escaped lone surrogate is rejected", () => {
@@ -120,4 +120,12 @@ test("parseMaps rejects invalid entries", () => {
   ];
   for (const v of bad) assert.equal(parseMaps(v), null, JSON.stringify(v));
   assert.equal(parseMaps([{ name: "ttt_x", displayName: "x".repeat(64) }]).length, 1);
+});
+
+test("validName rejects zero-width, direction marks, separators and the word joiner (005 review W3)", () => {
+  for (const c of ["​", "‌", "‍", "‎", "‏", "؜", " ", " ", "⁠"]) {
+    assert.equal(validName(c, 64), null, "U+" + c.charCodeAt(0).toString(16));
+    assert.equal(validName("TTT" + c + "2", 64), null, "inside U+" + c.charCodeAt(0).toString(16));
+  }
+  assert.equal(validName("Verräter", 32), "Verräter");
 });
