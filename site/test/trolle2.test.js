@@ -606,3 +606,35 @@ test("A5: without a prank the player saves as before", function () {
   rig.player.setGain(0.5);
   assert.strictEqual(rig.storage.data.v, "0.5");
 });
+
+// ---------------------------------------------------------------- wiring (app.js is an IIFE without DOM test, so the source is checked)
+
+var fs = require("node:fs");
+var path = require("node:path");
+var appSrc = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+var cssSrc = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+var htmlSrc = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+
+test("R4/R6: app.js animates only with requestAnimationFrame, throttles mousemove and has no way out", function () {
+  var section = appSrc.slice(appSrc.indexOf("volume slider and pranks"), appSrc.indexOf("function startMusic"));
+  assert.ok(!/setInterval/.test(section), "no permanent timer in the prank code");
+  assert.ok(/now - lastMove < 40/.test(appSrc), "mousemove is throttled");
+  assert.ok(/Core\.funPlan\(/.test(appSrc) && /Core\.createButtonTroll\(/.test(appSrc));
+  assert.ok(/music\.setReadOnly\(true\)/.test(appSrc) && /music\.setFloor\(CONFIG\.troll\.minGain\)/.test(appSrc));
+  assert.ok(!/trollOut|giveUpMs|createEscape/.test(appSrc + htmlSrc + cssSrc));
+});
+
+test("R3 flee: the locked areas are map name, percent, status and loading bar, the margin comes from the config", function () {
+  var fn = appSrc.slice(appSrc.indexOf("function lockedRects"), appSrc.indexOf("var ghost"));
+  ["$(\"map\")", "$(\"pct\")", ".stat", ".track"].forEach(function (s) { assert.ok(fn.indexOf(s) >= 0, s); });
+  assert.ok(/CONFIG\.troll\.fleeEdge/.test(appSrc) && /CONFIG\.troll\.fleeNear/.test(appSrc));
+  assert.strictEqual(CONFIG.troll.fleeEdge, 16);
+  assert.strictEqual(CONFIG.troll.fleeNear, 80);
+});
+
+test("R7: the prank dialog, the ghost of the fleeing pill and the note exist, no accent-color", function () {
+  assert.ok(/id="trollDlg"/.test(htmlSrc) && /id="trollNote"/.test(htmlSrc));
+  assert.ok(/\.soundpill\.away/.test(cssSrc) && /\.soundpill\.ghost/.test(cssSrc) && /\.trolldlg/.test(cssSrc));
+  assert.ok(!/accent-color/.test(cssSrc));
+  assert.ok(/\.trollnote \{[^}]*position: absolute/.test(cssSrc), "the note lies over the slogan line, the tile never grows");
+});

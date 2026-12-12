@@ -46,7 +46,7 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .brand .head { display: flex; align-items: center; }
 .brand .logo { width: 2.6vw; height: 2.6vw; border-radius: 10px; margin-right: .8vw; flex: none; object-fit: cover; background: #7a3fd1; }
 .brand #brandName { flex: 1 1 auto; min-width: 0; font-size: 1.3vw; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.brand .sub { display: flex; align-items: flex-start; margin-top: 1vh; }
+.brand .sub { position: relative; display: flex; align-items: flex-start; margin-top: 1vh; }
 .brand #slogan { flex: 1 1 auto; min-width: 0; font-size: .7vw; line-height: 1.35; color: #a9a2c4; }
 .brand .hints { flex: none; max-width: 40%; margin-left: .8vw; text-align: right; }
 /* The sound pill is a real box in the flow: slider (or the prank) left, speaker button right. */
@@ -82,7 +82,8 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .troll .dice button { width: max(18px, 1.5vw); height: max(18px, 1.5vw); padding: 0; border: 0; border-radius: 6px; background: transparent; color: #c3a6ff; cursor: pointer; }
 .troll .dice button:hover { color: #fff; background: rgba(157, 108, 240, .25); }
 .troll .dice span { margin-left: .5vw; font-size: .7vw; color: #a9a2c4; }
-.trollnote { display: block; margin-left: auto; text-align: right; font-size: max(10px, .6vw); line-height: 1.3; color: #c3a6ff; }
+/* The prank note lies over the slogan line, so the tile never grows. */
+.trollnote { position: absolute; right: 0; top: 0; z-index: 2; max-width: 100%; padding: 0 0 0 .6vw; background: rgba(16, 19, 38, .97); text-align: right; white-space: nowrap; font-size: max(10px, .7vw); line-height: 1.35; color: #c3a6ff; }
 /* The "music off" hint takes the place of the prank note under the sound pill; while it shows, the note waits. */
 .musictitle { margin-left: auto; max-width: 12vw; text-align: right; font-size: max(10px, .6vw); color: #a9a2c4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .musictitle:not(.hide) + .trollnote { display: none; }
@@ -97,7 +98,7 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .soundpill.ghost { visibility: hidden; }
 
 /* Dialog under the tile for the confirmation, the captcha and the mute bar; it overlays, so nothing below moves. */
-.trolldlg { position: absolute; right: 1.4vw; top: 100%; z-index: 30; width: max(250px, 18vw); margin-top: 6px; padding: 1.2vh .9vw; border-radius: 14px; background: rgba(16, 19, 38, .98); box-shadow: inset 0 0 0 1px rgba(157, 108, 240, .45), 0 10px 34px rgba(0, 0, 0, .65); font-size: max(11px, .75vw); line-height: 1.35; color: #eef; }
+.trolldlg { position: absolute; right: 1.4vw; top: 100%; z-index: 30; width: max(250px, 18vw); margin-top: 6px; padding: 1.2vh .9vw; border-radius: 14px; background: #101326; box-shadow: inset 0 0 0 1px rgba(157, 108, 240, .45), 0 10px 34px rgba(0, 0, 0, .65); font-size: max(11px, .75vw); line-height: 1.35; color: #eef; }
 .trolldlg .cnt { margin-bottom: .5vh; font-size: .8em; color: #a9a2c4; }
 .trolldlg .q { font-weight: 600; }
 .trolldlg .msg { margin-bottom: .8vh; color: #ff9db1; }

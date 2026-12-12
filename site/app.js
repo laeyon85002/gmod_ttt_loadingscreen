@@ -551,10 +551,10 @@
     renderView(button.view());
   }
 
-  // The flee: areas the pill must never cover (map name, percent, loading bar).
+  // The flee: areas the pill must never cover (map name, percent, status text, loading bar).
   function lockedRects() {
     var out = [];
-    var nodes = [$("map"), $("pct"), document.querySelector(".track")];
+    var nodes = [$("map"), $("pct"), document.querySelector(".stat"), document.querySelector(".track")];
     for (var i = 0; i < nodes.length; i++) {
       if (!nodes[i]) continue;
       var r = nodes[i].getBoundingClientRect();
