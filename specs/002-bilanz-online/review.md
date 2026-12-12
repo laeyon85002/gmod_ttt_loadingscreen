@@ -256,3 +256,93 @@ klein und fasst zusammen, Dienst prüft nach dem Kleinschreiben.
 Sturz nach Stoß der Inflictor die Waffe des Schubsers statt des Schubsers selbst (A0 misst das),
 zählt der Sturz als Treffer der Brechstange, entgegen der Spec. Vorschlag: A1-Fall „`DMG_FALL`
 mit Waffe als Inflictor → `nil`“ und dieselbe Schadensart-Regel auch für den Inflictor-Zweig.
+
+## Code-Review
+
+Opus, 2026-12-12, Stand `c26ae87` gegen `87300bb` (`git diff 87300bb..c26ae87 -- . ':!specs'`),
+dazu `spec.md`, `plan.md`, `tasks.md`. Tests nicht neu gelaufen (Meldung: worker 195, site 99,
+addon 66 grün). Zusätzlich die SQL von `db.js` mit Migration 0001 und 0002 gegen ein echtes SQLite
+(`node:sqlite`) laufen lassen: Upserts, Zusammenführen von `players` und `stats`, `{}` als leere
+Liste, Online- und Kartendiff, `upsertProfiles` mit `online`, Lieblings- und Top-Waffe, Top-Map
+mit Anzeigenamen liefern die erwarteten Zeilen.
+
+Geprüft ohne Befund: Meldevertrag Addon ↔ Dienst (Muster, Grenzen, Feldnamen, `{}` für leere
+Listen, Namensprüfung samt Trimmen und Codepoint-Zählung in Lua und JS gleich streng, Lua strenger
+bei Tab und Zeilenumbruch); `classifyResponse` und Zurücklegen je Art; Versuchszähler über
+Mapwechsel; Minuten je Map nur in `Account` und den Rundungen; Reihenfolge der `ShutDown`-Teile
+(Minuten vor Zusatzdaten); gebundene Werte höchstens 64 (`getProfiles`), Waffennamen über
+`json_each`; `/v1/online` ohne SteamID, Cache-Köpfe 15 s, `/v1/facts` 300/600 s; Seite in ES5,
+nur `textContent`, Avatare nur `https://`, Kürzungsschleife endet; Hooks fehlerfrei (kein Aufruf
+auf `nil` in `DoPlayerDeath` und `PostEntityTakeDamage`); Addon 001 gegen neuen Dienst und neues
+Addon gegen alten Dienst verlieren keine Spielzeit.
+
+Zählung: 0 kritisch, 1 wichtig, 7 gering.
+
+### Wichtig
+
+**C1 Bot-IDs aus dem Testschalter landen in Produktivdaten, auch nach dem Abschalten.**
+`addon/lua/loadingscreen_report/logic.lua:119-131` (`playerId`), `minutes.lua:97-112` (`LoadPending`),
+`logic.lua:886` (`importExtras`).
+Fehlerfall: Leon prüft mit `countBots: true`; beim Mapwechsel schreibt `ShutDown` die Minuten der
+Bots nach `pending.json` und ihre Zähler nach `pending_stats.json`. Er stellt `countBots` auf
+`false` und wechselt die Map. `LoadPending` und `importExtras` prüfen nur das Muster, die IDs
+`7656119990000000x` bestehen es, und die Bot-Minuten und -Zähler gehen an den Dienst. Dazu bleiben
+alle Zeilen des Prüflaufs selbst (`players`, `activity`, `weapon_hits`, `map_minutes`) für immer in
+D1 und fließen in die Server-Fakten („… starben schon N Leute“, Top-Map, Top-Waffe), obwohl die
+Spec sagt „Bots zählen nie mit“; der Plan nennt keinen Aufräumschritt. Vermutung ohne Beleg: Der
+Bereich `765611999…` liegt bei Steam-Konten, die 2025/2026 vergeben werden. Gehört eine erfundene
+ID einem echten Konto, zeigt `/v1/online` dessen Steam-Namen und Avatar, und seine
+`/v1/activity` trägt Bot-Zähler.
+Vorschlag: Erfundene IDs aus einem Bereich, den es bei Steam nicht geben kann (unter
+`76561197960265728`, etwa `765611900000` plus fünfstelliger Index), beim Einlesen von
+`pending.json`/`pending_stats.json` und beim Senden verwerfen, solange `countBots` aus ist (Test
+dafür), und im Prüfablauf eine `DELETE`-Anweisung für diesen Bereich nach dem Lauf festhalten.
+
+### Gering
+
+**C2 `string.format("%010d", 9900000000 + index)` kann in GMod überlaufen (Vermutung).**
+`logic.lua:127`. LuaJIT 2.0 (32-Bit-GMod) formatiert `%d` über `long`, das unter Windows und in
+32-Bit-Prozessen 32 Bit hat; 9 900 000 001 passt nicht hinein. Fehlerfall: Die ID wird ungültig
+(etwa `7656119-2147483648`) und für alle Bots gleich; im Prüflauf zählen Bots nirgends, und
+`Human()` hält sie trotzdem für Menschen. `wasmoon` (Lua 5.4, 64-Bit-Ganzzahlen) findet das nicht.
+Vorschlag: ID per Verkettung bauen (`prefix .. string.format("%05d", index)`), siehe C1.
+
+**C3 Treppen und steile Rampen zählen nicht zur Strecke.** `logic.lua:100` (`stepHeight` 64 je
+Sekunde). Auf Treppen steigt man bei Laufgeschwindigkeit etwa 100 bis 200 Einheiten je Sekunde.
+Fehlerfall: Wer auf ttt_talsperre die Treppen der Staumauer hochläuft, bekommt dafür 0 m, obwohl
+die Spec nur Springen, Fallen und Fliegen ausnimmt. B12 misst nur ebene Strecken und fängt das nicht.
+Vorschlag: Höhenunterschied relativ zur waagerechten Strecke begrenzen (etwa bis 1:1), Fall bleibt
+über den Bodenkontakt beider Proben ausgeschlossen.
+
+**C4 „+N weitere“ übergeht Online-Spieler ohne Steam-Profil.** `site/core.js:420` (`onlineView`,
+`onlineSlots(tiles.length, rows)`). Fehlerfall: `count` 24, davon 20 mit Profil: Kopfzeile
+„24 / 16“, 20 Kacheln, kein „+4“. Vorschlag: `more` aus `count` minus gezeigte Kacheln rechnen.
+
+**C5 Wechsel der Fakten-Liste kann denselben Fakt direkt wiederholen.** `site/app.js:72`
+`makeRotator.set`. Kommen Aktivität und Server-Fakten nacheinander an, beginnt jede neue Liste mit
+einer frischen Mischung ohne Bezug zum gerade gezeigten Text und springt ohne Überblendung um.
+Fehlerfall: Der gezeigte Server-Fakt ist auch der erste der neuen Liste (B9 „nie zweimal derselbe
+direkt hintereinander“). Vorschlag: Beim `set` den gezeigten Text als `last` übernehmen.
+
+**C6 `/v1/online` mit vielen Spielern braucht etwa 3 × N + 7 Unteranfragen (Vermutung).**
+`worker/src/app.js:80-104` (`loadProfiles`), `adapters/cache.js`. Sind die Profile in D1 älter als eine
+Stunde, fragt der Dienst je ID zweimal den Cache ab und schreibt einmal; bei 16 Online sind das
+über 50. Ob Cache-API-Aufrufe in der Gratis-Stufe unter die Grenze von 50 Unteranfragen fallen, ist
+nicht belegt. Fehlerfall, falls ja: Der Steam-Abruf scheitert, die Online-Karte zeigt keine Namen
+und entfällt. Vorschlag: Bei `wrangler tail` im Rollout mit 16 Online prüfen; sonst für IDs mit
+D1-Zeile den Cache überspringen.
+
+**C7 `addon.json` schließt die neuen Testdateien nicht aus.** `addon/addon.json:5` (`ignore`).
+`package.json`, `package-lock.json`, `test/` und nach `npm ci` `node_modules/` liegen im
+Addon-Ordner und per Symlink auf dem Server; gmad würde beim Packen an den Dateien scheitern.
+Vorschlag: `package*.json`, `test/*`, `node_modules/*` in `ignore` aufnehmen.
+
+**C8 Spec „puffert wie bei der Spielzeit“ gegen Plan D3.** `logic.lua:713-745`. Nach drei
+Fehlversuchen (etwa 10 min Netzausfall, `5xx` oder falscher Schlüssel) verwirft das Addon Zähler,
+Strecke und Map-Minuten samt allem, was inzwischen dazukam. Das ist der Plan, aber nicht der Satz
+in „Grenzen“ der Spec. Kein Fehlverhalten gegenüber dem Plan. Vorschlag: Spec-Satz an D3 angleichen.
+
+Kein Befund, aber vermerkt: `getTopMap` liest `map_minutes` ganz (Index `(map, month)`, `WHERE
+month = ?`); bei etwa 70 Zeilen je Monat ohne Belang.
+
+Gesamturteil: mergebar nach Behebung von C1.
