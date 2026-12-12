@@ -65,6 +65,12 @@ var LANG = {
       { first: "Drängeln beschleunigt gar nichts.", then: "Zur Strafe steht der Balken jetzt wieder auf null." },
       { first: "Wer klickt, der wartet.", then: "Der Ladefortschritt hat es persönlich genommen und sich zurückgesetzt." }
     ],
+    troll_louder: [
+      "Und zur Strafe ist es jetzt etwas lauter.",
+      "Die Musik hat dein Drängeln als Applaus verstanden und dreht auf.",
+      "Wer so oft klickt, will offenbar mehr Lautstärke. Bitte sehr.",
+      "Dein Eifer wurde bemerkt und mit zehn Prozent mehr Lärm belohnt."
+    ],
     confirm_questions: [
       "Musik wirklich aus?",
       "Ganz sicher?",
@@ -238,6 +244,12 @@ var LANG = {
       { first: "Good things come to those who wait.", then: "So we gave the bar a little more to wait for." },
       { first: "Pushing does not make it faster.", then: "As a penalty, the bar is back at zero." },
       { first: "Whoever clicks, waits.", then: "The loading progress took it personally and reset itself." }
+    ],
+    troll_louder: [
+      "And as a punishment, it is a little louder now.",
+      "The music took your pushing for applause and turns it up.",
+      "Anyone who clicks this often clearly wants more volume. You are welcome.",
+      "Your enthusiasm was noticed and rewarded with ten percent more noise."
     ],
     confirm_questions: [
       "Really turn the music off?",

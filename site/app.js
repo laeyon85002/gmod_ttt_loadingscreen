@@ -188,9 +188,11 @@
   var flee = null;
   var stopAnimation = null;
 
-  function setGain(v, noSave) {
+  // quiet: the jitter shakes the volume all the time, the loading bar of the mute prank does not follow that.
+  function setGain(v, noSave, quiet) {
     if (music) music.setGain(v, noSave);
     renderMusic();
+    if (button && !quiet) button.gainChanged();
   }
 
   // Stores the value that is audible right now (a cancelled glide would otherwise leave an older one saved).
@@ -342,7 +344,7 @@
     }, false);
   }
 
-  // Left louder: pushing to the left makes it louder (200 percent at the far left, minGain at the far right), the display shows the percent.
+  // Left louder: pushing to the left makes it louder (200 percent at the far left, 100 percent at the far right, never below), the display shows the percent.
   // Prankees only (nothing is saved), so the boost above 1 is allowed here and nowhere else.
   function buildLeftLouder(box) {
     var wrap = el("div", "ll");
@@ -403,7 +405,7 @@
   // Jitter: the knob shakes by a few percent all the time, never below minGain. One requestAnimationFrame loop, only while the page is visible.
   function buildJitter(box) {
     var input = sliderInput(box);
-    var jitter = Core.createJitter({ rnd: Math.random, min: CONFIG.troll.minGain, amp: 0.05, intervalMs: 60 });
+    var jitter = Core.createJitter({ rnd: Math.random, min: CONFIG.troll.minGain, amp: Core.JITTER_AMP, intervalMs: 60 });
     var base = music.gain();
     jitter.setBase(base);
     input.value = String(Math.round(base * 100));
@@ -421,7 +423,7 @@
       var v = jitter.step(dt, false);
       if (v !== null) {
         input.value = String(Math.round(v * 100));
-        setGain(v, true);
+        setGain(v, true, true);
       }
       id = window.requestAnimationFrame(frame);
     }
@@ -680,6 +682,11 @@
       more.textContent = v.second;
       box.appendChild(more);
     }
+    if (v.louder) {
+      var extra = el("div", "tfield second");
+      extra.textContent = v.louder;
+      box.appendChild(extra);
+    }
     paintBar(v.bar, v.barSay);
   }
 
@@ -868,7 +875,11 @@
     $("musicBtn").addEventListener("click", onMusicClick, false);
     var vol = $("volume");
     vol.value = String(Math.round(music.gain() * 100));
-    vol.addEventListener("input", function () { music.setGain(Number(vol.value) / 100); renderMusic(); }, false);
+    vol.addEventListener("input", function () {
+      music.setGain(Number(vol.value) / 100);
+      renderMusic();
+      if (button) button.gainChanged();
+    }, false);
     music.start();
     renderMusic();
     maybeTroll();

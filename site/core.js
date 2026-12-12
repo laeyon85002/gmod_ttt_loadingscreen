@@ -671,25 +671,22 @@ var Core = (function () {
 
   // ---------------------------------------------------------------- the four slider pranks of spec 007
 
-  // Left louder: the position (0 far left .. 1 far right) maps to 200 percent of the normal volume down to minGain, always
-  // the same way round. The effective volume stays capped at 1 by the player.
+  // Left louder: the position (0 far left .. 1 far right) maps to 200 percent of the normal volume down to 100 percent,
+  // always the same way round, never below 100 percent (spec 007, addendum R7). The effective volume stays capped at 1
+  // by the player. minGain is not needed any more; the argument stays so the callers do not change.
   var LEFT_LOUDER_MAX = 2;
+  var LEFT_LOUDER_MIN = 1;
   function leftLouderGain(pos, minGain) {
-    var lo = typeof minGain === "number" && isFinite(minGain) ? clamp01(minGain) : 0;
-    var p = clamp01(pos);
-    if (p >= 1) return lo;
-    return LEFT_LOUDER_MAX - p * (LEFT_LOUDER_MAX - lo);
+    return LEFT_LOUDER_MAX - clamp01(pos) * (LEFT_LOUDER_MAX - LEFT_LOUDER_MIN);
   }
 
   function leftLouderPos(gain, minGain) {
-    var lo = typeof minGain === "number" && isFinite(minGain) ? clamp01(minGain) : 0;
     var g = typeof gain === "number" && isFinite(gain) ? gain : 1;
-    if (LEFT_LOUDER_MAX - lo <= 0) return 0;
-    return clamp01((LEFT_LOUDER_MAX - g) / (LEFT_LOUDER_MAX - lo));
+    return clamp01((LEFT_LOUDER_MAX - g) / (LEFT_LOUDER_MAX - LEFT_LOUDER_MIN));
   }
 
   // The start of the left-louder slider: the knob position of a stored volume and the gain that position stands for
-  // (a stored value below minGain shows as minGain).
+  // (a stored value below 100 percent shows as 100 percent).
   function leftLouderStart(gain, minGain) {
     var pos = leftLouderPos(gain, minGain);
     return { pos: pos, gain: leftLouderGain(pos, minGain) };
@@ -759,9 +756,10 @@ var Core = (function () {
 
   // The shaking knob: the base value plus or minus amp, never below min and never above 1.
   // The base is clamped to min + amp .. 1 - amp first, so the knob still moves at a quiet or a full base (spec 007, review).
+  var JITTER_AMP = 0.15;
   function jitterValue(base, rnd, min, amp) {
     var lo = typeof min === "number" && isFinite(min) ? clamp01(min) : 0;
-    var a = typeof amp === "number" ? amp : 0.05;
+    var a = typeof amp === "number" ? amp : JITTER_AMP;
     var b = typeof base === "number" && isFinite(base) ? clamp01(base) : 1;
     var top = 1 - a;
     var bottom = Math.min(lo + a, top);
@@ -776,7 +774,7 @@ var Core = (function () {
     var rnd = (o && o.rnd) || Math.random;
     var interval = (o && typeof o.intervalMs === "number" ? o.intervalMs : 60) / 1000;
     var min = o && typeof o.min === "number" ? o.min : 0;
-    var amp = o && typeof o.amp === "number" ? o.amp : 0.05;
+    var amp = o && typeof o.amp === "number" ? o.amp : JITTER_AMP;
     var base = 1;
     var acc = 0;
     return {
@@ -1016,11 +1014,13 @@ var Core = (function () {
     };
   }
 
-  // The "mute is loading" bar: fast to 99 percent (from 0, or from the value it fell back to), never above 99.
+  // The "mute is loading" bar: slow to 99 percent (from 0, or from the value it fell back to), never above 99.
+  // From 0 it takes about 20 s to 99 (spec 007, addendum R9).
+  var LOAD_CLIMB_MS = 25500;
   function loadingPercent(ms, from) {
     var f = typeof from === "number" && from > 0 ? Math.min(from, 99) : 0;
     if (!(ms > 0)) return Math.floor(f);
-    var x = Math.min(1, ms / 3000);
+    var x = Math.min(1, ms / LOAD_CLIMB_MS);
     return Math.min(99, Math.floor(f + (100 - f) * (1 - Math.pow(1 - x, 3))));
   }
 
@@ -1091,6 +1091,15 @@ var Core = (function () {
         if (seg.kind === "hold") return Math.max(1, seg.until - lastMs);
         return seg.kind === "done" ? -1 : 0;
       },
+      // The volume was made quieter: the bar falls back in proportion (factor 0..1) and climbs again from there.
+      // A factor of 1 or more (louder) changes nothing.
+      scale: function (factor) {
+        if (!(factor < 1)) return percent;
+        percent = Math.floor(percent * Math.max(0, factor));
+        say = -1;
+        seg = { kind: "up", t0: null, from: percent };
+        return percent;
+      },
       // Back to 0, a new run from the next tick on (the rewinds that are left stay).
       reset: function () {
         seg = { kind: "up", t0: null, from: 0 };
@@ -1136,6 +1145,9 @@ var Core = (function () {
     var bar = null;
     // The second field of the mute bar: the pair of sentences (idx) and which one shows (stage 1, then 2).
     var second = null;
+    // The extra sentence of every further click (index into troll_louder, -1 before the first) and the volume the bar last saw.
+    var louderIdx = -1;
+    var lastGain = 1;
     var timers = o.timers || {
       set: function (fn, ms) { return setTimeout(fn, ms); },
       clear: function (id) { clearTimeout(id); }
@@ -1163,8 +1175,23 @@ var Core = (function () {
         note: noteKey && t[noteKey] ? t[noteKey] : "",
         bar: loading ? bar.percent() : -1,
         barSay: sayText(),
-        second: secondText()
+        second: secondText(),
+        louder: louderText()
       };
+    }
+
+    function louderText() {
+      var list = t.troll_louder;
+      return louderIdx >= 0 && isList(list) && list[louderIdx] ? list[louderIdx] : "";
+    }
+
+    // A further click on the speaker while the bar loads: 10 percent louder (at most gainMax) and one more sentence.
+    function makeLouder() {
+      var list = t.troll_louder;
+      var was = Math.max(player.gain(), typeof o.minGain === "number" ? o.minGain : 0);
+      player.setGain(Math.min(player.gainMax(), Math.max(player.gain(), Math.round((was + 0.1) * 100) / 100)), true);
+      lastGain = player.gain();
+      if (isList(list) && list.length) louderIdx = pickTrack(list.length, rnd, louderIdx);
     }
 
     // The saying above the bar while it runs backwards (and climbs again).
@@ -1214,7 +1241,11 @@ var Core = (function () {
             loading = true;
             bar = createLoadingBar({ rnd: rnd, says: isList(t.troll_rewind_says) ? t.troll_rewind_says.length : 0 });
             noteKey = "";
-          } else startImpatient();
+            lastGain = player.gain();
+          } else {
+            makeLouder();
+            startImpatient();
+          }
         } else if (kind === "captcha") {
           captchaOpen = true;
           captchaMessage = "";
@@ -1240,6 +1271,14 @@ var Core = (function () {
         captchaOpen = false;
         captchaMessage = "";
         return notify();
+      },
+      // The slider was moved: a quieter volume sets the bar back in proportion, a louder one leaves it where it is.
+      gainChanged: function () {
+        var g = player.gain();
+        var quieter = loading && g < lastGain;
+        if (quieter) bar.scale(lastGain > 0 ? g / lastGain : 0);
+        lastGain = g;
+        return quieter ? notify() : view();
       },
       barClick: function () {
         if (kind === "laden" && loading) noteKey = "troll_almost";
@@ -1624,6 +1663,7 @@ var Core = (function () {
     percentText: percentText,
     approach: approach,
     createGum: createGum,
+    JITTER_AMP: JITTER_AMP,
     jitterValue: jitterValue,
     createJitter: createJitter,
     shyMove: shyMove,

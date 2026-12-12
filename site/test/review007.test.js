@@ -186,9 +186,9 @@ test("F4: only full volume can be set: a held knob pulled to the left slips back
 
 // ---------------------------------------------------------------- finding 5: left louder display at the start
 
-test("F5: the start display of left louder comes from the knob position, never below minGain", function () {
+test("F5: the start display of left louder comes from the knob position, never below 100 percent (spec 007, addendum R7)", function () {
   var s = Core.leftLouderStart(0.1, FLOOR);
-  assert.strictEqual(Core.percentText(s.gain), "40 %", "a stored 10 percent shows as 40 percent");
+  assert.strictEqual(Core.percentText(s.gain), "100 %", "a stored 10 percent shows as 100 percent");
   assert.ok(Math.abs(s.pos - 1) < 1e-9, "the knob sits at the far right");
   var s2 = Core.leftLouderStart(1.8, FLOOR);
   assert.strictEqual(Core.percentText(s2.gain), "180 %");
@@ -197,7 +197,7 @@ test("F5: the start display of left louder comes from the knob position, never b
   [0, 0.2, 0.4, 0.75, 1, 1.5, 2].forEach(function (g) {
     var st = Core.leftLouderStart(g, FLOOR);
     assert.strictEqual(st.gain, Core.leftLouderGain(st.pos, FLOOR), "gain " + g + " is read from the position");
-    assert.ok(st.gain >= FLOOR - 1e-12 && st.gain <= 2);
+    assert.ok(st.gain >= 1 - 1e-12 && st.gain <= 2);
   });
   var fn = appSrc.slice(appSrc.indexOf("function buildLeftLouder"), appSrc.indexOf("function ballPlace"));
   assert.ok(/Core\.leftLouderStart\(/.test(fn), "the page uses it");
