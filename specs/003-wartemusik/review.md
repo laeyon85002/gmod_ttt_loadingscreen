@@ -11,3 +11,7 @@ Tests: `site/test/review.test.js` (Befunde 2 bis 8), `site/test/collect.test.js`
 7. **Gering, `.brandtext`:** `padding-right: 2vw` in `style.css`. Test `finding 7`.
 8. **Gering, Lizenz gegen CREDITS:** Test `finding 8` prüft je Stück Titel, Künstler und Lizenz gegen die Zeile in `CREDITS.md`. Der Test war schon grün (reine Erweiterung der Prüfung), nicht rot belegt.
 9. **CREDITS, Bossa Nova:** Die Seite nennt als Autor (Author) nur Joth, Lizenz CC0. springyspringo ist ein Kommentator (Kommentar vom 08.11.2022 mit einem YouTube-Video), nicht Urheber und nicht Uploader. `CREDITS.md` und `config.js` stimmen bereits (Joth); keine Änderung.
+
+## Gegenprobe (Orchestrator, 2026-12-12)
+
+Neue Tests auf 7fde738 mit dem Code von ff92aca (core.js, app.js, index.html, style.css, collect-site.sh) in einer Wegwerfkopie: 13 rot von 146. Auf 7fde738: 146 gruen.
