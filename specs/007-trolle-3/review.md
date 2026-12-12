@@ -17,3 +17,7 @@ Review des Orchestrators am Stand `79ff638`. Behoben in `438939a`, Tests in `sit
 Alte Tests angepasst: `trolle2` und `trolle3` pruefen die Drosselung nun an `Core.createTrailing({ ms: 40`; die Zitter-Nahe-Pruefung nutzt die geklemmte Basis.
 
 Hinweis zu Befund 4: Weil der Knopf bei 1 beginnt und `shyMove` bei 1 stehen bleibt, bewegt er sich ohne Gegriffenwerden nicht mehr. Das folgt aus der Entscheidung („einstellbar ist nur volle Lautstaerke“), ist aber ein sichtbarer Unterschied zu R5 der Spec („rutscht auf der Leiste vor der Maus weg“).
+
+## Gegenprobe (Orchestrator, 2026-12-12)
+
+Ruecknahme von core.js, app.js und lang.js auf 438939a^ in einer Wegwerfkopie: 11 von 262 Tests rot. Mit Korrektur 262 gruen.
