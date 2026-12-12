@@ -833,11 +833,86 @@ var Core = (function () {
     };
   }
 
-  // The "mute is loading" bar: fast to 99 percent, then it stays there.
-  function loadingPercent(ms) {
-    if (!(ms > 0)) return 0;
+  // The "mute is loading" bar: fast to 99 percent (from 0, or from the value it fell back to), never above 99.
+  function loadingPercent(ms, from) {
+    var f = typeof from === "number" && from > 0 ? Math.min(from, 99) : 0;
+    if (!(ms > 0)) return Math.floor(f);
     var x = Math.min(1, ms / 3000);
-    return Math.min(99, Math.floor(100 * (1 - Math.pow(1 - x, 3))));
+    return Math.min(99, Math.floor(f + (100 - f) * (1 - Math.pow(1 - x, 3))));
+  }
+
+  var LOAD_HOLD_MIN_MS = 1500;
+  var LOAD_HOLD_SPAN_MS = 3500;
+  var LOAD_BACK_MS = 900;
+
+  // The bar of the mute prank as a clock-driven machine (tick(ms) with ms since the start, a clock that never runs back).
+  // It climbs to 99, waits a random time and runs backwards, once or twice per load (rewinds), climbs again, and rests
+  // at 99 after the last one. o: rnd, says (how many sayings there are to pick from).
+  function createLoadingBar(o) {
+    var rnd = (o && o.rnd) || Math.random;
+    var says = o && typeof o.says === "number" ? o.says : 0;
+    var rewinds = rnd() < 0.5 ? 1 : 2;
+    var seg = { kind: "up", t0: 0, from: 0 };
+    var percent = 0;
+    var lastMs = 0;
+    var say = -1;
+    var lastSay = -1;
+
+    function advance(now) {
+      if (seg.kind === "up") {
+        var p = loadingPercent(now - seg.t0, seg.from);
+        percent = p;
+        if (p >= 99) {
+          say = -1;
+          seg = rewinds > 0 ? { kind: "hold", until: now + LOAD_HOLD_MIN_MS + Math.min(Math.floor(rnd() * LOAD_HOLD_SPAN_MS), LOAD_HOLD_SPAN_MS - 1) } : { kind: "done" };
+        }
+      } else if (seg.kind === "hold") {
+        if (now < seg.until) return;
+        rewinds--;
+        var low = 35 + Math.min(Math.floor(rnd() * 40), 39);
+        if (says > 0) {
+          say = pickTrack(says, rnd, lastSay);
+          lastSay = say;
+        }
+        seg = { kind: "back", t0: now, low: low };
+      }
+      if (seg.kind === "back") {
+        var x = (now - seg.t0) / LOAD_BACK_MS;
+        if (x >= 1) {
+          percent = seg.low;
+          seg = { kind: "up", t0: now, from: seg.low };
+        } else {
+          percent = Math.round(99 - (99 - seg.low) * x);
+        }
+      }
+    }
+
+    return {
+      tick: function (ms) {
+        var now = ms > lastMs ? ms : lastMs;
+        lastMs = now;
+        advance(now);
+        return percent;
+      },
+      percent: function () {
+        return percent;
+      },
+      // Index of the saying while it runs backwards and climbs again, else -1.
+      say: function () {
+        return say;
+      },
+      // 0: it moves now; more: ms until it moves again (waiting at 99); -1: it never moves again.
+      idle: function () {
+        if (seg.kind === "hold") return Math.max(1, seg.until - lastMs);
+        return seg.kind === "done" ? -1 : 0;
+      },
+      // Back to 0, a new run from the last clock value (the rewinds that are left stay).
+      reset: function () {
+        seg = { kind: "up", t0: lastMs, from: 0 };
+        percent = 0;
+        say = -1;
+      }
+    };
   }
 
   // The captcha: every selection is wrong, a different puzzle follows. The first one is puzzle 0.
@@ -873,10 +948,16 @@ var Core = (function () {
     var captchaOpen = false;
     var captchaMessage = "";
     var loading = false;
-    var percent = -1;
+    var bar = null;
+    // The second field of the mute bar: the pair of sentences (idx) and which one shows (stage 1, then 2).
+    var second = null;
+    var timers = o.timers || {
+      set: function (fn, ms) { return setTimeout(fn, ms); },
+      clear: function (id) { clearTimeout(id); }
+    };
     var mute = createExpiringMute({
       ms: typeof o.muteMs === "number" ? o.muteMs : 2000,
-      timers: o.timers,
+      timers: timers,
       onChange: function (s) {
         player.setMuted(s.muted);
         noteKey = s.expired ? "troll_mute_expired" : "";
@@ -892,7 +973,41 @@ var Core = (function () {
         var p = captcha.current();
         dialog = { type: "captcha", prompt: p.prompt, cells: p.cells, message: captchaMessage };
       }
-      return { dialog: dialog, note: noteKey && t[noteKey] ? t[noteKey] : "", bar: loading ? percent : -1 };
+      return {
+        dialog: dialog,
+        note: noteKey && t[noteKey] ? t[noteKey] : "",
+        bar: loading ? bar.percent() : -1,
+        barSay: sayText(),
+        second: secondText()
+      };
+    }
+
+    // The saying above the bar while it runs backwards (and climbs again).
+    function sayText() {
+      var list = t.troll_rewind_says;
+      if (!loading || !isList(list)) return "";
+      var i = bar.say();
+      return i >= 0 && i < list.length ? list[i] : "";
+    }
+
+    function secondText() {
+      var pairs = t.troll_impatient;
+      if (!second || !isList(pairs) || !pairs[second.idx]) return "";
+      return second.stage === 1 ? pairs[second.idx].first : pairs[second.idx].then;
+    }
+
+    // A click on the open bar: "Don't be so impatient", a moment later the bar is reset to 0 and loads anew.
+    function startImpatient() {
+      var pairs = t.troll_impatient;
+      if (!isList(pairs) || !pairs.length || (second && second.stage === 1)) return;
+      // The first pair is always the first one of the list, the next ones change.
+      var mine = { idx: second ? pickTrack(pairs.length, rnd, second.idx) : 0, stage: 1 };
+      second = mine;
+      timers.set(function () {
+        mine.stage = 2;
+        bar.reset();
+        notify();
+      }, typeof o.impatientMs === "number" ? o.impatientMs : 1800);
     }
 
     function notify() {
@@ -912,9 +1027,9 @@ var Core = (function () {
         else if (kind === "laden") {
           if (!loading) {
             loading = true;
-            percent = 0;
+            bar = createLoadingBar({ rnd: rnd, says: isList(t.troll_rewind_says) ? t.troll_rewind_says.length : 0 });
             noteKey = "";
-          }
+          } else startImpatient();
         } else if (kind === "captcha") {
           captchaOpen = true;
           captchaMessage = "";
@@ -946,8 +1061,12 @@ var Core = (function () {
       // ms since the bar started; returns the percent shown.
       tick: function (ms) {
         if (!loading) return -1;
-        percent = Math.max(percent, loadingPercent(ms));
-        return percent;
+        return bar.tick(ms);
+      },
+      // The saying above the bar right now ("" when there is none) and when the bar moves again (see createLoadingBar).
+      say: sayText,
+      barIdle: function () {
+        return loading ? bar.idle() : -1;
       },
       setTexts: function (next) {
         t = next || {};
@@ -1307,6 +1426,7 @@ var Core = (function () {
     createConfirm: createConfirm,
     createExpiringMute: createExpiringMute,
     loadingPercent: loadingPercent,
+    createLoadingBar: createLoadingBar,
     createCaptcha: createCaptcha,
     createButtonTroll: createButtonTroll,
     throwLanding: throwLanding,

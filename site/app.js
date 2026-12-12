@@ -436,9 +436,11 @@
 
   var noteTimer = null;
   var barId = 0;
+  var barTimer = 0;
   var barStart = 0;
   var barFill = null;
   var barPct = null;
+  var barSay = null;
 
   function dlgButton(text, handler) {
     var b = el("button", "tbtn");
@@ -451,25 +453,40 @@
   function stopBar() {
     if (barId) window.cancelAnimationFrame(barId);
     barId = 0;
+    if (barTimer) window.clearTimeout(barTimer);
+    barTimer = 0;
   }
 
-  function paintBar(p) {
+  function paintBar(p, say) {
     if (barFill) barFill.style.width = p + "%";
     if (barPct) barPct.textContent = p + " %";
+    if (barSay && barSay.textContent !== say) barSay.textContent = say;
   }
 
-  // The loading bar of the mute prank: runs by itself until it reaches 99 percent, then the animation ends.
-  function runBar() {
-    if (barId) return;
-    barStart = 0;
-    function frame(now) {
-      if (!barStart) barStart = now;
-      var p = button.tick(now - barStart);
-      paintBar(p);
-      if (p < 99) barId = window.requestAnimationFrame(frame);
-      else barId = 0;
+  function barFrame(now) {
+    barId = 0;
+    if (!button) return;
+    if (!barStart) barStart = now;
+    paintBar(button.tick(now - barStart), button.say());
+    var idle = button.barIdle();
+    // Animates only while the bar moves; while it waits at 99 percent a timer wakes it, no frame loop (R4).
+    if (idle === 0) barId = window.requestAnimationFrame(barFrame);
+    else if (idle > 0) {
+      barTimer = window.setTimeout(function () {
+        barTimer = 0;
+        barId = window.requestAnimationFrame(barFrame);
+      }, idle);
     }
-    barId = window.requestAnimationFrame(frame);
+  }
+
+  // The loading bar of the mute prank: climbs to 99 percent, waits, runs backwards (twice at most), climbs again.
+  // Every change of the view (a reset of the bar) wakes it up again.
+  function runBar() {
+    if (barTimer) {
+      window.clearTimeout(barTimer);
+      barTimer = 0;
+    }
+    if (!barId) barId = window.requestAnimationFrame(barFrame);
   }
 
   function buildConfirm(box, d) {
@@ -521,18 +538,28 @@
     box.appendChild(row);
   }
 
-  function buildBar(box, p) {
+  // The bar field (text, the saying over the bar, bar, percent) and below it the second field once the speaker was clicked again.
+  function buildBar(box, v) {
+    var field = el("div", "tfield");
     var text = el("div", "loadtext");
     text.textContent = t.troll_mute_loading;
+    barSay = el("div", "loadsay");
     var track = el("div", "loadbar");
     barFill = el("i");
     track.appendChild(barFill);
     barPct = el("div", "loadpct");
     track.addEventListener("click", function () { button.barClick(); }, false);
-    box.appendChild(text);
-    box.appendChild(track);
-    box.appendChild(barPct);
-    paintBar(p);
+    field.appendChild(text);
+    field.appendChild(barSay);
+    field.appendChild(track);
+    field.appendChild(barPct);
+    box.appendChild(field);
+    if (v.second) {
+      var more = el("div", "tfield second");
+      more.textContent = v.second;
+      box.appendChild(more);
+    }
+    paintBar(v.bar, v.barSay);
   }
 
   // Draws what the button prank shows: dialog, loading bar and the note in the slogan line.
@@ -541,12 +568,13 @@
     clearBox(box);
     barFill = null;
     barPct = null;
+    barSay = null;
     if (v.dialog && v.dialog.type === "confirm") buildConfirm(box, v.dialog);
     else if (v.dialog && v.dialog.type === "captcha") buildCaptcha(box, v.dialog);
-    else if (v.bar >= 0) buildBar(box, v.bar);
+    else if (v.bar >= 0) buildBar(box, v);
     show("trollDlg", box.firstChild !== null);
-    if (v.bar >= 0 && v.bar < 99) runBar();
-    else if (v.bar < 0) stopBar();
+    if (v.bar >= 0) runBar();
+    else stopBar();
     var note = $("trollNote");
     note.textContent = v.note;
     show("trollNote", v.note !== "");

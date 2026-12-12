@@ -44,6 +44,24 @@ var LANG = {
     troll_captcha_submit: "Bestätigen",
     troll_captcha_close: "Lieber doch nicht",
     troll_captcha_cell: "Bild {n}",
+    troll_rewind_says: [
+      "Das war so nicht geplant.",
+      "Moment, da ist was schiefgelaufen.",
+      "Hoppla, der Balken hat sich verlaufen.",
+      "Kurzer Rückwärtsgang, nicht erschrecken.",
+      "Das ist Absicht. Fast.",
+      "Wir haben uns kurz verzählt.",
+      "Der Balken musste kurz Anlauf holen.",
+      "Das ist normal. Sagt der Balken.",
+      "Gleich geht es weiter. Ehrenwort."
+    ],
+    troll_impatient: [
+      { first: "Sei nicht so ungeduldig.", then: "Aus diesem Grund haben wir den Ladefortschritt zurückgesetzt." },
+      { first: "Geduld ist eine Tugend.", then: "Deshalb fangen wir lieber noch einmal von vorn an." },
+      { first: "Gut Ding will Weile haben.", then: "Darum haben wir dem Balken etwas mehr Weile verschafft." },
+      { first: "Drängeln beschleunigt gar nichts.", then: "Zur Strafe steht der Balken jetzt wieder auf null." },
+      { first: "Wer klickt, der wartet.", then: "Der Ladefortschritt hat es persönlich genommen und sich zurückgesetzt." }
+    ],
     confirm_questions: [
       "Musik wirklich aus?",
       "Ganz sicher?",
@@ -197,6 +215,24 @@ var LANG = {
     troll_captcha_submit: "Confirm",
     troll_captcha_close: "Maybe not",
     troll_captcha_cell: "Picture {n}",
+    troll_rewind_says: [
+      "That was not part of the plan.",
+      "Hold on, something went wrong.",
+      "Oops, the bar got lost on the way.",
+      "Quick reverse, please do not panic.",
+      "That was on purpose. Almost.",
+      "We miscounted for a moment.",
+      "The bar just needed a run-up.",
+      "This is normal. According to the bar.",
+      "It continues in a moment. Promise."
+    ],
+    troll_impatient: [
+      { first: "Don't be so impatient.", then: "That is why we have reset the loading progress." },
+      { first: "Patience is a virtue.", then: "So we are starting over, just to be safe." },
+      { first: "Good things come to those who wait.", then: "So we gave the bar a little more to wait for." },
+      { first: "Pushing does not make it faster.", then: "As a penalty, the bar is back at zero." },
+      { first: "Whoever clicks, waits.", then: "The loading progress took it personally and reset itself." }
+    ],
     confirm_questions: [
       "Really turn the music off?",
       "Absolutely sure?",
