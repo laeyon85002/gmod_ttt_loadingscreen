@@ -5,7 +5,6 @@ Fan-Motive zu Garry's Mod. Auswahl von Leon (2026-12-11).
 | Datei | Groesse | Herkunft |
 | --- | --- | --- |
 | gmod-collection.jpg | 1920x1080 | Leons Sammlung (frueher gmod-lsm.com) |
-| gmod-common.jpg | 1920x1080 | Leons Sammlung (frueher gmod-lsm.com) |
 | gmod-conclusion.jpg | 1920x1080 | Leons Sammlung (frueher gmod-lsm.com) |
 | gmod-forest.jpg | 1920x1200 | Leons Sammlung (frueher gmod-lsm.com) |
 | gmod-hope.jpg | 1920x1080 | Leons Sammlung (frueher gmod-lsm.com) |

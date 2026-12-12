@@ -79,7 +79,6 @@ var CONFIG = {
   // The first entry is also the CSS start image (style.css .bg-a, same x and zoom).
   backgrounds: [
     { src: "img/bg/gmod-collection.jpg", x: 100, zoom: 1.35 },
-    { src: "img/bg/gmod-common.jpg", x: 65 },
     { src: "img/bg/gmod-conclusion.jpg", x: 25 },
     "img/bg/gmod-forest.jpg",
     "img/bg/gmod-hope.jpg",
