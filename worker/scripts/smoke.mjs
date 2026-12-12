@@ -9,6 +9,10 @@
 const base = (process.argv[2] || "http://127.0.0.1:8799").replace(/\/$/, "");
 const write = process.argv.includes("--write");
 const token = process.env.SMOKE_INGEST_TOKEN || "";
+if (write && !["127.0.0.1", "localhost", "[::1]"].includes(new URL(base).hostname)) {
+  console.error("--write only runs against a local worker (127.0.0.1, localhost or [::1]).");
+  process.exit(2);
+}
 // Above the first real account: smaller IDs count as the addon's bot IDs and are dropped (002, C1).
 const ID = "76561198000000901";
 const ID2 = "76561198000000902";
