@@ -75,7 +75,16 @@ test("parseIngest: missing staff keeps the staff list (null), empty staff clears
 });
 
 test("parseIngest tolerates GMod JSON quirks: empty object as empty list, missing players", () => {
-  assert.deepEqual(ok({ players: {}, staff: {} }), { ok: true, players: [], staff: [] });
+  assert.deepEqual(ok({ players: {}, staff: {} }), {
+    ok: true,
+    players: [],
+    staff: [],
+    stats: null,
+    mapMinutes: null,
+    weapons: null,
+    online: null,
+    maps: null,
+  });
   assert.deepEqual(ok({ staff: [{ id: A, group: "admin" }] }).players, []);
 });
 
@@ -135,7 +144,7 @@ test("parseIngest rejects non-JSON, non-object roots and oversize bodies", () =>
 });
 
 test("parseIngest counts bytes, not characters", () => {
-  assert.equal(MAX_BODY_BYTES, 32 * 1024);
+  assert.equal(MAX_BODY_BYTES, 128 * 1024);
   const base = JSON.stringify({ players: [], pad: "" });
   const fitting = JSON.stringify({ players: [], pad: "x".repeat(MAX_BODY_BYTES - base.length) });
   assert.equal(parseIngest(fitting).ok, true);

@@ -2,12 +2,17 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 
-const MIGRATION = new URL("../../migrations/0001_init.sql", import.meta.url);
+const MIGRATIONS = [
+  new URL("../../migrations/0001_init.sql", import.meta.url),
+  new URL("../../migrations/0002_facts_online_maps.sql", import.meta.url),
+];
+export const TABLES = ["profiles", "activity", "players", "staff", "weapon_hits", "map_minutes", "online", "maps", "weapons", "meta"];
 
-export function createTestD1() {
+export function createTestD1({ migrations = MIGRATIONS.length } = {}) {
   const db = new DatabaseSync(":memory:");
-  db.exec(readFileSync(MIGRATION, "utf8"));
-  const stats = { batches: 0, runs: 0 };
+  for (const m of MIGRATIONS.slice(0, migrations)) db.exec(readFileSync(m, "utf8"));
+  // runs: statements written; reads: queries answered; lastBatch: statements of the latest batch.
+  const stats = { batches: 0, runs: 0, reads: 0, lastBatch: 0, sql: [] };
 
   const plain = (r) => (r == null ? r : { ...r });
 
@@ -20,13 +25,16 @@ export function createTestD1() {
       return new Stmt(this.sql, args);
     }
     async all() {
+      stats.reads++;
       return { success: true, results: db.prepare(this.sql).all(...this.args).map(plain) };
     }
     async first() {
+      stats.reads++;
       return plain(db.prepare(this.sql).get(...this.args)) ?? null;
     }
     async run() {
       stats.runs++;
+      stats.sql.push(this.sql);
       const r = db.prepare(this.sql).run(...this.args);
       return { success: true, meta: { changes: Number(r.changes) } };
     }
@@ -36,6 +44,7 @@ export function createTestD1() {
     prepare: (sql) => new Stmt(sql),
     async batch(stmts) {
       stats.batches++;
+      stats.lastBatch = stmts.length;
       db.exec("BEGIN");
       try {
         const out = [];
@@ -51,12 +60,22 @@ export function createTestD1() {
 
   const dump = () =>
     JSON.stringify(
-      ["profiles", "activity", "players", "staff"].map((t) =>
-        db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all().map(plain),
-      ),
+      TABLES.map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all().map(plain)),
     );
+  // Same as dump, without meta (online_at changes on every online report).
+  const dumpData = () =>
+    JSON.stringify(
+      TABLES.filter((t) => t !== "meta").map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all().map(plain)),
+    );
+  stats.reset = () => {
+    stats.batches = 0;
+    stats.runs = 0;
+    stats.reads = 0;
+    stats.lastBatch = 0;
+    stats.sql = [];
+  };
 
-  return { d1, db, stats, dump };
+  return { d1, db, stats, dump, dumpData };
 }
 
 export function createClock(iso) {

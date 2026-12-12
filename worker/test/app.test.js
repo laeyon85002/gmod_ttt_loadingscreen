@@ -1,67 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { createApp } from "../src/app.js";
-import { createDb } from "../src/adapters/db.js";
-import { createSteam } from "../src/adapters/steam.js";
-import { createMissCache, createProfileCache } from "../src/adapters/cache.js";
-import { createTestD1, createClock, createFakeCache, createFakeSteam } from "./helpers/fakes.js";
-
-const TOKEN = "test-ingest-token-0123456789abcdef";
-const STEAM_KEY = "STEAMKEY0123456789ABCDEF01234567";
-const A = "76561198000000001";
-const B = "76561198000000002";
-const C = "76561198000000003";
-const U = "76561198000000099"; // unknown to Steam
-const HOUR = 3600 * 1000;
-
-const sha256 = async (t) => new Uint8Array(createHash("sha256").update(t, "utf8").digest());
-
-function setup({ known, steamKey = STEAM_KEY, ingestToken = TOKEN, start = "2026-12-11T18:00:00Z" } = {}) {
-  const clock = createClock(start);
-  const t = createTestD1();
-  const steam = createFakeSteam(
-    known ?? {
-      [A]: { name: "Ann", avatar: "https://avatars.example/a_full.jpg" },
-      [B]: { name: "Ben", avatar: "https://avatars.example/b_full.jpg" },
-      [C]: { name: "Cid", avatar: "http://insecure.example/c_full.jpg" },
-    },
-  );
-  const cache = createFakeCache(clock);
-  let memory = new Map();
-  let profileMemory = new Map();
-  const build = () =>
-    createApp({
-      db: createDb(t.d1),
-      steam: createSteam({ fetchFn: steam.fetchFn, apiKey: steamKey }),
-      missCache: createMissCache({ memory, cache, now: clock.now }),
-      profileCache: createProfileCache({ memory: profileMemory, cache, now: clock.now }),
-      now: clock.now,
-      sha256,
-      ingestToken,
-    });
-  const ctx = { clock, t, steam, cache, app: build() };
-  // Simulates a fresh isolate: the in-memory caches are gone, the Cache API stays.
-  ctx.restartIsolate = () => {
-    memory = new Map();
-    profileMemory = new Map();
-    ctx.app = build();
-  };
-  ctx.get = (path) => ctx.app(new Request("https://worker.test" + path));
-  ctx.ingest = (body, { token = TOKEN, raw, headers = {} } = {}) =>
-    ctx.app(
-      new Request("https://worker.test/v1/ingest", {
-        method: "POST",
-        headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}), ...headers },
-        body: raw ?? JSON.stringify(body),
-      }),
-    );
-  return ctx;
-}
-
-async function json(res) {
-  return JSON.parse(await res.text());
-}
+import { setup, json, TOKEN, STEAM_KEY, A, B, C, U, HOUR } from "./helpers/setup.js";
 
 // ---- Ingest: authentication (A10) ----
 
@@ -142,15 +81,15 @@ test("invalid ingest bodies answer 400 and write nothing", async () => {
   assert.equal(s.t.stats.batches, batches);
 });
 
-test("bodies over 32 KB answer 400, by content-length and by actual size", async () => {
+test("bodies over 128 KB answer 400, by content-length and by actual size", async () => {
   const s = setup();
   const before = s.t.dump();
-  const big = JSON.stringify({ players: [{ id: A, minutes: 5 }], pad: "x".repeat(33 * 1024) });
+  const big = JSON.stringify({ players: [{ id: A, minutes: 5 }], pad: "x".repeat(129 * 1024) });
   assert.equal((await s.ingest(null, { raw: big })).status, 400);
   // A streamed body without content-length must be cut off as well.
   const stream = new ReadableStream({
     start(c) {
-      for (let i = 0; i < 40; i++) c.enqueue(new TextEncoder().encode("x".repeat(1024)));
+      for (let i = 0; i < 130; i++) c.enqueue(new TextEncoder().encode("x".repeat(1024)));
       c.close();
     },
   });
@@ -242,7 +181,10 @@ test("unknown player activity is all zeros", async () => {
   const s = setup();
   const res = await s.get(`/v1/activity/${U}`);
   assert.equal(res.status, 200);
-  assert.deepEqual(await json(res), { totalMinutes: 0, lastSeen: null, days: new Array(28).fill(0) });
+  const body = await json(res);
+  assert.deepEqual({ ...body, stats: undefined }, { totalMinutes: 0, lastSeen: null, days: new Array(28).fill(0), stats: undefined });
+  assert.equal(body.stats.favoriteWeapon, null);
+  assert.equal(body.stats.teamkills, 0);
 });
 
 test("activity with an invalid id answers 400", async () => {

@@ -70,3 +70,16 @@ test("matchRoute: unknown paths 404, wrong methods 405", () => {
   assert.deepEqual(matchRoute("OPTIONS", "/v1/ingest"), { status: 405 });
   assert.deepEqual(matchRoute("POST", "/nope"), { status: 404 });
 });
+
+test("matchRoute knows the endpoints of spec 002", () => {
+  assert.deepEqual(matchRoute("GET", "/v1/facts"), { route: "facts" });
+  assert.deepEqual(matchRoute("GET", "/v1/online"), { route: "online" });
+  assert.deepEqual(matchRoute("GET", "/v1/maps/ttt_talsperre"), { route: "map", id: "ttt_talsperre" });
+  for (const p of ["/v1/maps", "/v1/maps/", "/v1/maps/a/b", "/v1/facts/", "/v1/onlinex"]) {
+    assert.deepEqual(matchRoute("GET", p), { status: 404 }, p);
+  }
+  assert.deepEqual(matchRoute("POST", "/v1/facts"), { status: 405 });
+  assert.deepEqual(matchRoute("POST", "/v1/online"), { status: 405 });
+  assert.deepEqual(matchRoute("POST", "/v1/maps/ttt_x"), { status: 405 });
+  assert.equal(allowedMethod("/v1/maps/ttt_x"), "GET");
+});

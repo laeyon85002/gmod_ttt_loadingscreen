@@ -8,7 +8,35 @@ test("historyStart is the oldest day of the window", () => {
 
 test("unknown player: zero total, no last seen, 28 zeros", () => {
   const a = buildActivity({ today: "2026-12-11", player: null, rows: [] });
-  assert.deepEqual(a, { totalMinutes: 0, lastSeen: null, days: new Array(28).fill(0) });
+  assert.deepEqual(a, {
+    totalMinutes: 0,
+    lastSeen: null,
+    days: new Array(28).fill(0),
+    stats: {
+      firstDeaths: 0,
+      deathsFall: 0,
+      deathsDrown: 0,
+      deathsBlast: 0,
+      deathsCrowbar: 0,
+      teamkills: 0,
+      distanceM: 0,
+      favoriteWeapon: null,
+    },
+  });
+});
+
+test("activity carries the counters and the favorite weapon (spec 002)", () => {
+  const a = buildActivity({
+    today: "2026-12-11",
+    player: { total_minutes: 5, last_seen: "2026-12-11", first_deaths: 2, teamkills: 1, distance_m: 900 },
+    rows: [],
+    favorite: { class: "weapon_ttt_m16", name: "M16", hits: 4 },
+  });
+  assert.equal(a.stats.firstDeaths, 2);
+  assert.equal(a.stats.teamkills, 1);
+  assert.equal(a.stats.distanceM, 900);
+  assert.equal(a.stats.deathsFall, 0);
+  assert.deepEqual(a.stats.favoriteWeapon, { class: "weapon_ttt_m16", name: "M16", hits: 4 });
   assert.equal(HISTORY_DAYS, 28);
 });
 

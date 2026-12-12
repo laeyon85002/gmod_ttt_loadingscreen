@@ -2,7 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createSteam } from "../src/adapters/steam.js";
-import { createMissCache, createProfileCache, MISS_MEMORY_LIMIT, PROFILE_MEMORY_LIMIT } from "../src/adapters/cache.js";
+import {
+  createMissCache,
+  createProfileCache,
+  createAnswerCache,
+  MISS_MEMORY_LIMIT,
+  PROFILE_MEMORY_LIMIT,
+} from "../src/adapters/cache.js";
 import { now } from "../src/adapters/clock.js";
 import { sha256 } from "../src/adapters/crypto.js";
 import { createDb } from "../src/adapters/db.js";
@@ -187,7 +193,112 @@ test("db adapter: ingest writes in one batch", async () => {
   });
   assert.equal(t.stats.batches, 1);
   assert.deepEqual(await db.getStaff(), [{ id: A, grp: "superadmin" }]);
-  assert.deepEqual(await db.getPlayer(B), { total_minutes: 7, last_seen: "2026-12-11" });
+  const b = await db.getPlayer(B);
+  assert.deepEqual([b.total_minutes, b.last_seen, b.first_deaths, b.distance_m], [7, "2026-12-11", 0, 0]);
   assert.equal(await db.getPlayer("76561198000000077"), null);
   assert.deepEqual(await db.getActivity(A, "2026-11-14"), [{ day: "2026-12-11", minutes: 5 }]);
+});
+
+// ---- spec 002 ----
+
+test("db adapter: upsertProfiles also stores ids that are online", async () => {
+  const t = createTestD1();
+  const db = createDb(t.d1);
+  await db.applyIngest({ today: "2026-12-11", players: [], staff: null, online: { add: [B], remove: [], at: 1 } });
+  await db.upsertProfiles([{ id: B, name: "Ben", avatar: null, fetched_at: 1 }]);
+  assert.deepEqual([...(await db.getProfiles([B])).keys()], [B]);
+  assert.ok(t.stats.sql.some((s) => s.includes("FROM online WHERE id")), "condition on the online table");
+});
+
+test("db adapter: getWeaponNames reads up to 128 classes with one bound value", async () => {
+  const t = createTestD1();
+  const db = createDb(t.d1);
+  const weapons = Array.from({ length: 128 }, (_, i) => ({ class: "w" + i, name: "W" + i }));
+  await db.applyIngest({ today: "2026-12-11", month: "2026-12", players: [], staff: null, weapons });
+  t.stats.reset();
+  const names = await db.getWeaponNames(weapons.map((w) => w.class).concat(["unknown"]));
+  assert.equal(names.size, 128);
+  assert.equal(names.get("w127"), "W127");
+  assert.equal(t.stats.reads, 1);
+  assert.equal((await db.getWeaponNames([])).size, 0);
+  assert.equal(t.stats.reads, 1, "no query for an empty list");
+});
+
+test("db adapter: online list, online_at, map names", async () => {
+  const t = createTestD1();
+  const db = createDb(t.d1);
+  assert.deepEqual(await db.getOnlineIds(), []);
+  assert.equal(await db.getOnlineAt(), null);
+  await db.applyIngest({
+    today: "2026-12-11",
+    players: [],
+    staff: [{ id: B, group: "admin" }],
+    online: { add: [A, B], remove: [], at: 1234 },
+    maps: { upsert: [{ name: "ttt_a", displayName: "A" }], remove: [] },
+  });
+  assert.deepEqual((await db.getOnlineIds()).sort(), [A, B]);
+  assert.equal(await db.getOnlineAt(), 1234);
+  assert.deepEqual(await db.getOnline(), [
+    { id: A, staff: false },
+    { id: B, staff: true },
+  ]);
+  assert.deepEqual([...(await db.getMaps())], [["ttt_a", "A"]]);
+  assert.equal(await db.getMap("ttt_a"), "A");
+  assert.equal(await db.getMap("ttt_b"), null);
+  t.db.exec("UPDATE meta SET value = 'junk' WHERE key = 'online_at'");
+  assert.equal(await db.getOnlineAt(), null);
+});
+
+test("db adapter: an empty plan writes nothing", async () => {
+  const t = createTestD1();
+  const db = createDb(t.d1);
+  await db.applyIngest({
+    today: "2026-12-11",
+    month: "2026-12",
+    players: [],
+    staff: null,
+    weaponHits: [],
+    mapMinutes: [],
+    weapons: [],
+    online: null,
+    maps: { upsert: [], remove: [] },
+  });
+  assert.equal(t.stats.batches, 0);
+});
+
+test("answer cache: memory first, Cache API for a new isolate, expiry by max-age", async () => {
+  const clock = createClock("2026-12-11T00:00:00Z");
+  const cache = createFakeCache(clock);
+  const a = createAnswerCache({ memory: new Map(), cache, now: clock.now });
+  assert.equal(await a.get("facts"), null);
+  await a.put("facts", '{"x":1}', 600);
+  assert.equal(await a.get("facts"), '{"x":1}');
+  const fresh = createAnswerCache({ memory: new Map(), cache, now: clock.now });
+  assert.equal(await fresh.get("facts"), '{"x":1}');
+  assert.equal(await fresh.get("online"), null);
+  clock.advance(600 * 1000);
+  assert.equal(await a.get("facts"), null);
+  assert.equal(await fresh.get("facts"), null);
+});
+
+test("answer cache: works on memory alone and when the Cache API throws", async () => {
+  const clock = createClock("2026-12-11T00:00:00Z");
+  const alone = createAnswerCache({ memory: new Map(), cache: null, now: clock.now });
+  await alone.put("online", "[]", 15);
+  assert.equal(await alone.get("online"), "[]");
+  clock.advance(15 * 1000);
+  assert.equal(await alone.get("online"), null);
+  const broken = {
+    async match() {
+      throw new Error("down");
+    },
+    async put() {
+      throw new Error("down");
+    },
+  };
+  const b = createAnswerCache({ memory: new Map(), cache: broken, now: clock.now });
+  await b.put("online", "[1]", 15);
+  assert.equal(await b.get("online"), "[1]");
+  const c = createAnswerCache({ memory: new Map(), cache: broken, now: clock.now });
+  assert.equal(await c.get("online"), null);
 });
