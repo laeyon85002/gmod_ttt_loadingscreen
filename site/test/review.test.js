@@ -189,9 +189,9 @@ test("finding 6: with forceOff a click never writes the saved choice", function 
   assert.strictEqual(m.player.state().on, false);
 });
 
-test("finding 7: .brandtext keeps a gap to the music button", function () {
+test("finding 7: the name keeps a gap to the sound pill", function () {
   var css = fs.readFileSync(path.join(root, "style.css"), "utf8");
-  assert.ok(/\.brandtext\s*\{[^}]*padding-right:\s*[\d.]+vw/.test(css));
+  assert.ok(/\.soundpill\s*\{[^}]*margin-left:\s*[\d.]+vw/.test(css));
 });
 
 test("finding 8: title, artist and license of every track match its row in CREDITS.md", function () {

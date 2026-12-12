@@ -28,7 +28,6 @@
   var mapDisplay = null;
   var mapFetchedFor = "";
   var maxPlayers = 0;
-  var haveMode = false;
   var layoutTimer = null;
 
   function $(id) {
@@ -398,7 +397,7 @@
   function onMusicClick(e) {
     if (trollOn && flee && !trollEscape.state().normal) {
       var btn = $("musicBtn");
-      var card = btn.parentNode;
+      var card = $("soundChip").parentNode.parentNode; // the tile (.brand), positioned
       var chip = $("soundChip");
       var r = flee.click(Core.isKeyboardClick(e), {
         w: card.clientWidth,
@@ -409,7 +408,7 @@
         avoid: { x: chip.offsetLeft, y: chip.offsetTop, w: chip.offsetWidth, h: chip.offsetHeight }
       });
       if (r.fled) {
-        btn.style.right = "auto";
+        btn.style.position = "absolute";
         btn.style.left = r.x + "px";
         btn.style.top = r.y + "px";
         return;
@@ -464,11 +463,6 @@
     $("fill").style.width = v + "%";
   }
 
-  function renderFactsLine() {
-    show("metaMode", haveMode);
-    show("facts", haveMode);
-  }
-
   window.GameDetails = function (servername, serverurl, mapname, maxplayers, steamid, gamemode, volume, language) {
     if (language) setLanguage(language);
     if (music && volume !== undefined && volume !== null) music.setVolume(volume);
@@ -479,11 +473,6 @@
     if (maxplayers) {
       maxPlayers = Number(maxplayers) > 0 ? Number(maxplayers) : 0;
     }
-    if (gamemode) {
-      $("mode").textContent = CONFIG.gamemodeNames[gamemode] || String(gamemode);
-      haveMode = true;
-    }
-    renderFactsLine();
     if (!steamId && Core.isSteamId64(steamid)) {
       steamId = steamid;
       maybeTroll();
