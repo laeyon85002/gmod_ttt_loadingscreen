@@ -62,3 +62,20 @@
 
   Dazu die Ausrichtung gemessen.
 - **A8 (Leon):** Abnahme im Browser über die Demo-Links.
+
+
+## Nachtrag 2026-12-12: Leons Abnahme im Browser
+
+- **R7 Links lauter:** Der Regler macht nur lauter. Ganz rechts liegen 100 %, ganz links 200 % der normalen Lautstärke. Werte unter 100 % gibt es bei diesem Regler nicht mehr.
+- **R8 Zitter:** Der Ausschlag wird deutlich größer, etwa ±15 % statt ±5 %, gut sichtbar.
+  - Weiterhin nie unter `minGain` und nie über 1.
+  - Die Basis wird auf [minGain + amp, 1 − amp] geklemmt, wie in Review 007, Befund 2.
+- **R9 Stumm wird geladen:**
+  - Der Balken lädt allgemein langsamer: bis 99 % etwa 20 s statt bisher etwa 8 s.
+  - Macht der Spieler am Regler leiser, läuft der Balken zurück, proportional zum Leiserwerden. Lauter machen bringt ihn nicht vor.
+  - Jeder weitere Klick auf den Lautsprecher macht die Musik zusätzlich 10 % lauter, gedeckelt bei `gainMax`. Das zweite Feld zeigt dazu einen weiteren Satz, etwa „Und zur Strafe ist es jetzt etwas lauter.“ (mindestens drei Varianten, de und en).
+- **A9:** Tests für R7 bis R9 zuerst, rot gegen den Stand nach 007.
+  - Links lauter: rechts 1, links 2, nie unter 1.
+  - Zitter: Ausschlag mindestens 0,12, auch bei Basis 0 und 1.
+  - Balken: Dauer bis 99 % mindestens 18 s mit Ersatz-Uhr; leiser um x senkt den Balken; lauter senkt nicht.
+  - Weitere Klicks: `gain` steigt je Klick um 0,1 bis `gainMax`, ein Text erscheint.
