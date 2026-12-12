@@ -88,3 +88,10 @@ Abschnitt 5). Tests in `tasks.md` S1 (`fitPills` +0,4 passt, +0,6 nicht; `render
 `;` und `-- …` nach dem Wert (`plan.md`, Addon); Rollen-Addons ohne Sprachdatei fallen auf den
 lesbaren internen Namen zurück (Kernentscheidung 5; `research.md` Abschnitt 2). Test in
 `tasks.md` A1; A0 zählt die installierten Rollen ohne Sprachdatei.
+
+## Delta-Pruefung (2026-12-12)
+
+Kein kritischer Befund, Plan freigegeben. Zwei wichtige Punkte gehen in den Auftrag von Paket A:
+- D1: Bei `PlayerDisconnected` steht der Gehende noch in `player.GetHumans()`. Gezaehlt wird ohne `ply`, und im Test bleibt der Gehende in `_humans`.
+- D2: Ein neuer Check nach der Antwort nur bei `recheck`. Ein 503 ohne `recheck` heisst genau ein HTTP bis zum naechsten Takt, mit Test.
+- Gering D3: Schutz `if not ctx.config then return end` in `Check()`, ConVar-Callbacks in `ctx.init` anmelden.
