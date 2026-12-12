@@ -74,8 +74,10 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .musictitle { position: absolute; top: .9vh; right: calc(max(18px, 1.5vw) + 8.6vw); max-width: 12vw; font-size: max(10px, .6vw); color: #a9a2c4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand .logo { width: 2.6vw; height: 2.6vw; border-radius: 10px; margin-right: .8vw; flex: none; object-fit: cover; background: #7a3fd1; }
 .brand b { font-size: 1.3vw; }
+.brandtext > b { display: block; }
 .brand span { display: block; font-size: .7vw; color: #a9a2c4; margin-top: .3vh; }
-.brand .facts { font-size: .7vw; color: #a9a2c4; margin-bottom: .5vh; letter-spacing: .03em; }
+.brand .facts { display: inline-block; font-size: .7vw; color: #a9a2c4; margin-bottom: .6vh; letter-spacing: .03em; padding: .3vh .75vw; border-radius: 999px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(157, 108, 240, .28); }
+.soundchip { position: absolute; top: calc(.9vh - .45vh); right: .3vw; width: calc(max(18px, 1.5vw) + 9.1vw); height: calc(max(18px, 1.5vw) + .9vh); border-radius: 999px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(157, 108, 240, .28); pointer-events: none; }
 .brand .facts span { display: inline; font-size: inherit; margin: 0; }
 .brand .facts b { font-size: .7vw; color: #fff; }
 .brand .facts i { display: inline-block; width: 1px; height: .8vw; background: rgba(195, 166, 255, .45); margin: 0 .6vw; vertical-align: middle; }
