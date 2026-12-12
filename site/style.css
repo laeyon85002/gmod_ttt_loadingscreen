@@ -72,9 +72,9 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .volume:focus::-webkit-slider-thumb, .troll .slide:focus::-webkit-slider-thumb { box-shadow: 0 0 0 2px #070912, 0 0 0 4px #b07cff; }
 .volume.dim, .troll.dim { opacity: .35; }
 .troll { position: relative; width: 100%; height: 100%; font-size: max(10px, .6vw); color: #c3a6ff; }
-.troll .tbar { position: absolute; left: 0; right: 0; bottom: 30%; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .22); }
-.troll .tball { position: absolute; bottom: 30%; width: max(12px, 1vw); height: max(12px, 1vw); margin: 0 0 calc(2px - max(6px, .5vw)) calc(0px - max(6px, .5vw)); border-radius: 50%; background: #b07cff; box-shadow: 0 0 8px #8f55ee; cursor: grab; }
-.troll .bits { display: flex; justify-content: space-between; width: 100%; }
+.troll .tbar { position: absolute; left: 0; right: 0; top: 50%; margin-top: -2px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .22); }
+.troll .tball { position: absolute; top: 50%; width: max(12px, 1vw); height: max(12px, 1vw); margin: calc(0px - max(6px, .5vw)) 0 0 calc(0px - max(6px, .5vw)); border-radius: 50%; background: #b07cff; box-shadow: 0 0 8px #8f55ee; cursor: grab; }
+.troll .bits { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 100%; }
 .troll .bits input { -webkit-appearance: none; appearance: none; width: max(11px, .8vw); height: max(11px, .8vw); margin: 0; border-radius: 3px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1.5px #9d6cf0; cursor: pointer; }
 .troll .bits input:checked { background: #b07cff; box-shadow: inset 0 0 0 1.5px #9d6cf0, inset 0 0 0 3.5px #161a33; }
 .troll .bits input:focus { outline: 2px solid #b07cff; outline-offset: 1px; }
