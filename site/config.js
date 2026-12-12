@@ -123,7 +123,7 @@ var CONFIG = {
     fleeNear: 80,
     fleeEdge: 16,
     fleeReturnMs: 4000,
-    muteMs: 5000
+    muteMs: 2000
   },
   // Waiting music: damping times the GMod music volume, fadeMs for switching on and off. Credits: audio/CREDITS.md.
   music: {

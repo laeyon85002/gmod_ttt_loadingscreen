@@ -662,14 +662,15 @@ var Core = (function () {
     return clamp01(Math.round((g + (typeof step === "number" ? step : 0.1)) * 100) / 100);
   }
 
-  // The rubber band slider springs back to 1 after letting go: t in seconds since the release, from the value at the
-  // release. It swings a little above (clamped) and below the top before it rests.
-  var RUBBER_MS = 1500;
+  // The rubber band slider snaps back to 1 after letting go: t in seconds since the release, from the value at the
+  // release. It rises fast (ease out) and stops dead at the top: no overshoot, no bouncing back (spec 007).
+  var RUBBER_MS = 300;
   function rubberBand(from, t) {
     var f = clamp01(from);
     if (!(t < RUBBER_MS / 1000)) return 1;
     if (!(t > 0)) return f;
-    return clamp01(1 - (1 - f) * Math.exp(-5 * t) * Math.cos(12 * t));
+    var rest = 1 - t / (RUBBER_MS / 1000);
+    return f + (1 - f) * (1 - rest * rest * rest);
   }
 
   // The reverse slider: pushing to the left makes it louder, every release flips the direction, the arrow lies.
@@ -874,7 +875,7 @@ var Core = (function () {
     var loading = false;
     var percent = -1;
     var mute = createExpiringMute({
-      ms: typeof o.muteMs === "number" ? o.muteMs : 5000,
+      ms: typeof o.muteMs === "number" ? o.muteMs : 2000,
       timers: o.timers,
       onChange: function (s) {
         player.setMuted(s.muted);

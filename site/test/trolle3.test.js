@@ -105,3 +105,85 @@ test("A2: the hints lie left over the slogan line and wrap, the slogan is hidden
   assert.ok(/Core\.sloganHidden\(/.test(appSrc) && /"gone"/.test(appSrc), "app.js sets the class");
   assert.ok(/id="slogan"/.test(htmlSrc));
 });
+
+// ---------------------------------------------------------------- A3 rubber band without swinging
+
+test("A3: the rubber band ends at 1 without overshoot and without falling back", function () {
+  [0, 0.05, 0.2, 0.5, 0.9, 0.999, 1].forEach(function (from) {
+    assert.strictEqual(Core.rubberBand(from, 0), from, "start " + from);
+    var last = from;
+    var reached = false;
+    for (var ms = 0; ms <= Core.RUBBER_MS + 600; ms += 5) {
+      var v = Core.rubberBand(from, ms / 1000);
+      assert.ok(v <= 1, "never above 1: " + v + " at " + ms);
+      assert.ok(v >= last - 1e-12, "never falls back from " + last + " to " + v + " at " + ms + " (from " + from + ")");
+      if (v === 1) reached = true;
+      else assert.ok(!reached, "once at 1 it stays at 1");
+      last = v;
+    }
+    assert.strictEqual(last, 1, "ends at 1 from " + from);
+  });
+  assert.ok(Core.RUBBER_MS <= 500, "it snaps");
+  assert.strictEqual(Core.rubberBand(0.3, Core.RUBBER_MS / 1000), 1);
+  assert.strictEqual(Core.rubberBand(0.3, 1e9), 1);
+  assert.strictEqual(Core.rubberBand(2, 0.1), 1);
+  assert.strictEqual(Core.rubberBand(-1, 1e9), 1);
+});
+
+test("A3: the glide of the slide slider reaches the middle without passing it", function () {
+  [0, 0.2, 0.49, 0.5, 0.51, 0.8, 1].forEach(function (from) {
+    var v = from;
+    var side = from === 0.5 ? 0 : (from < 0.5 ? -1 : 1);
+    for (var i = 0; i < 400; i++) {
+      v = Core.slideStep(v, 0.016, 0.1);
+      if (side < 0) assert.ok(v <= 0.5 + 1e-12, "from the left never past the middle: " + v);
+      if (side > 0) assert.ok(v >= 0.5 - 1e-12, "from the right never past the middle: " + v);
+    }
+    assert.strictEqual(v, 0.5);
+  });
+});
+
+// ---------------------------------------------------------------- A4 the mute lasts two seconds
+
+test("A4: the config says 2000 ms, the mute prank is back after exactly 2000 ms on the stand-in clock", function () {
+  assert.strictEqual(CONFIG.troll.muteMs, 2000);
+  var r = makePlayer({});
+  r.player.start();
+  r.player.setReadOnly(true);
+  r.player.setFloor(FLOOR);
+  r.timers.advance(1000);
+  var before = r.audio.volume;
+  assert.ok(before > 0);
+  // Once with the value of the config, once without a value (the default of the prank is the same).
+  [{ muteMs: CONFIG.troll.muteMs }, {}].forEach(function (extra) {
+    var rg = makePlayer({});
+    rg.player.start();
+    rg.player.setReadOnly(true);
+    rg.timers.advance(1000);
+    var o = { player: rg.player, timers: rg.timers, rnd: lcg(1), t: LANG.de };
+    Object.keys(extra).forEach(function (k) { o[k] = extra[k]; });
+    var troll = Core.createButtonTroll("ablauf", o);
+    troll.click();
+    assert.strictEqual(rg.audio.volume, 0, "muted");
+    rg.timers.advance(1999);
+    assert.strictEqual(rg.audio.volume, 0, "still muted after 1999 ms");
+    rg.timers.advance(1);
+    assert.ok(rg.audio.volume > 0, "back after 2000 ms");
+    assert.strictEqual(troll.view().note, LANG.de.troll_mute_expired);
+  });
+});
+
+test("A4: endless clicking silences the music for at most 2 s in a minute (and far below the 5 s limit)", function () {
+  var r = makePlayer({});
+  r.player.start();
+  r.player.setReadOnly(true);
+  r.player.setFloor(FLOOR);
+  var troll = Core.createButtonTroll("ablauf", { player: r.player, timers: r.timers, rnd: lcg(1), t: LANG.de, muteMs: CONFIG.troll.muteMs });
+  var silent = 0;
+  for (var i = 0; i < 600; i++) {
+    troll.click();
+    r.timers.advance(100);
+    if (r.audio.volume < 0.3 * FLOOR - 1e-9) silent += 100;
+  }
+  assert.ok(silent <= 2000, "muted " + silent + " ms");
+});

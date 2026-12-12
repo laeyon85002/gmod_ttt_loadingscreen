@@ -321,7 +321,7 @@
     }, false);
   }
 
-  // Rubber band slider: after letting go it snaps back to full volume and swings a little.
+  // Rubber band slider: after letting go it snaps back to full volume and stops dead there (no bouncing).
   function buildRubber(box) {
     var input = sliderInput(box);
     input.value = String(Math.round(music.gain() * 100));

@@ -439,19 +439,14 @@ test("A3 reverse slider: the direction flips after each release, the arrow lies"
   assert.strictEqual(r.gain(9), 0);
 });
 
-test("A3 rubber band: ends at 1, swings back a little, always within 0..1", function () {
+test("A3 rubber band: ends at 1, always within 0..1 (no swinging since spec 007, see trolle3.test.js)", function () {
   assert.strictEqual(Core.rubberBand(0.2, 0), 0.2);
   assert.strictEqual(Core.rubberBand(0.2, Core.RUBBER_MS), 1);
   assert.strictEqual(Core.rubberBand(0, 1e9), 1);
-  var reached = false;
-  var swung = false;
   for (var t = 0; t <= Core.RUBBER_MS; t += 10) {
     var v = Core.rubberBand(0.2, t / 1000);
     assert.ok(v >= 0 && v <= 1, t + " " + v);
-    if (v >= 0.999) reached = true;
-    else if (reached) swung = true;
   }
-  assert.ok(reached && swung, "reaches the top and then dips below it");
 });
 
 test("A3 dice: only values from minGain up when a minimum is given", function () {
