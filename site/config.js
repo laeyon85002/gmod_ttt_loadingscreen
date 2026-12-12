@@ -110,14 +110,20 @@ var CONFIG = {
   // At most this many places in the online list (four rows of five).
   onlineMax: 20,
   requestTimeoutMs: 3000,
-  // Pranks (spec 004): players on this list (SteamID64 strings) get a music button that runs away and a silly volume slider.
-  // giveUpMs: after this time a link brings the normal slider; fleeMax: how often the button runs away per load.
+  // Pranks (specs 004 and 006): players on this list (SteamID64 strings) get a music button and a volume slider that
+  // are not what they seem, and they can not switch the music off. Everybody else gets one of three real sliders.
+  // minGain: lowest share of the damped GMod volume for them; fleeMax: how often the pill runs away per load
+  // (near px from the mouse, edge px margin to the window, returns after fleeReturnMs); muteMs: the expiring mute.
   troll: {
     steamIds: [
       "76561198142177237" // Eclipse (STEAM_0:1:90955754)
     ],
-    giveUpMs: 15000,
-    fleeMax: 3
+    minGain: 0.4,
+    fleeMax: 3,
+    fleeNear: 80,
+    fleeEdge: 16,
+    fleeReturnMs: 4000,
+    muteMs: 5000
   },
   // Waiting music: damping times the GMod music volume, fadeMs for switching on and off. Credits: audio/CREDITS.md.
   music: {

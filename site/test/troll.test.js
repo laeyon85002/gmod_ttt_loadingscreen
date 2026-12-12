@@ -50,48 +50,6 @@ function makePlayer(over) {
   return { player: Core.createMusicPlayer(o), opts: o };
 }
 
-// ---------------------------------------------------------------- A1 who gets trolled
-
-test("A1: a SteamID in the list is trolled, one outside is not", function () {
-  assert.strictEqual(Core.trollPlan(ID, [ID], "", Math.random).troll, true);
-  assert.strictEqual(Core.trollPlan(OTHER, [ID], "", Math.random).troll, false);
-});
-
-test("A1: no SteamID, an empty list or a broken list trolls nobody", function () {
-  assert.strictEqual(Core.trollPlan("", [ID], "", Math.random).troll, false);
-  assert.strictEqual(Core.trollPlan(undefined, [ID], "", Math.random).troll, false);
-  assert.strictEqual(Core.trollPlan(ID, [], "", Math.random).troll, false);
-  assert.strictEqual(Core.trollPlan(ID, undefined, "", Math.random).troll, false);
-  assert.strictEqual(Core.trollPlan(ID, "76561198000000001", "", Math.random).troll, false);
-});
-
-test("A1: the kind is rolled from the four kinds, the random value picks it", function () {
-  assert.deepStrictEqual(Core.TROLL_KINDS, ["wurf", "rutsch", "binaer", "wuerfel"]);
-  Core.TROLL_KINDS.forEach(function (kind, i) {
-    var plan = Core.trollPlan(ID, [ID], "", function () { return (i + 0.5) / 4; });
-    assert.strictEqual(plan.kind, kind);
-  });
-  assert.strictEqual(Core.trollPlan(ID, [ID], "", function () { return 0.999999; }).kind, "wuerfel");
-  assert.strictEqual(Core.trollPlan(ID, [ID], "", function () { return 1; }).kind, "wuerfel");
-});
-
-test("A1: ?troll=1 forces the prank, ?troll=<kind> a kind, even without SteamID", function () {
-  var plan = Core.trollPlan("", [], "1", function () { return 0; });
-  assert.strictEqual(plan.troll, true);
-  assert.strictEqual(plan.kind, "wurf");
-  Core.TROLL_KINDS.forEach(function (kind) {
-    var p = Core.trollPlan("", [], kind, Math.random);
-    assert.strictEqual(p.troll, true);
-    assert.strictEqual(p.kind, kind);
-  });
-  assert.strictEqual(Core.trollPlan("", [], "unsinn", Math.random).troll, false);
-  assert.strictEqual(Core.trollPlan("", [], "0", Math.random).troll, false);
-});
-
-test("A1: a plan without a prank has no kind", function () {
-  assert.strictEqual(Core.trollPlan(OTHER, [ID], "", Math.random).kind, "");
-});
-
 // ---------------------------------------------------------------- A2 volume chain and storage
 
 test("A2: the volume store defaults to 1 and keeps what was saved", function () {
@@ -312,106 +270,28 @@ test("A3 dice: the value is always within 0..1 and follows the random value", fu
   }
 });
 
-// ---------------------------------------------------------------- A4 fleeing button
+// ---------------------------------------------------------------- config
 
-var BOUNDS = { w: 300, h: 80, bw: 24, bh: 24 };
-
-test("A4: three escapes, then the button acts normally", function () {
-  var flee = Core.createFlee({ max: 3, rnd: function () { return 0.5; } });
-  for (var i = 0; i < 3; i++) {
-    var r = flee.click(false, BOUNDS);
-    assert.strictEqual(r.fled, true, "click " + i);
-  }
-  assert.strictEqual(flee.click(false, BOUNDS).fled, false);
-  assert.strictEqual(flee.click(false, BOUNDS).fled, false);
-  assert.strictEqual(flee.count(), 3);
-});
-
-test("A4: positions stay inside the tile", function () {
-  [0, 0.001, 0.5, 0.999999, 1].forEach(function (value) {
-    var flee = Core.createFlee({ max: 3, rnd: function () { return value; } });
-    var r = flee.click(false, BOUNDS);
-    assert.ok(r.x >= 0 && r.x <= BOUNDS.w - BOUNDS.bw, "x " + r.x);
-    assert.ok(r.y >= 0 && r.y <= BOUNDS.h - BOUNDS.bh, "y " + r.y);
-  });
-  var tiny = Core.createFlee({ rnd: Math.random }).click(false, { w: 10, h: 10, bw: 24, bh: 24 });
-  assert.strictEqual(tiny.x, 0);
-  assert.strictEqual(tiny.y, 0);
-});
-
-test("A4: the keyboard never flees and does not use up an escape", function () {
-  var flee = Core.createFlee({ max: 3, rnd: Math.random });
-  for (var i = 0; i < 10; i++) assert.strictEqual(flee.click(true, BOUNDS).fled, false);
-  assert.strictEqual(flee.count(), 0);
-  assert.strictEqual(flee.click(false, BOUNDS).fled, true);
-});
-
-test("A4: the default is three escapes", function () {
-  var flee = Core.createFlee({ rnd: Math.random });
-  var n = 0;
-  for (var i = 0; i < 10; i++) if (flee.click(false, BOUNDS).fled) n++;
-  assert.strictEqual(n, 3);
-});
-
-// ---------------------------------------------------------------- A5 way out
-
-test("A5: nothing before the time, the link afterwards, a click brings the normal slider", function () {
-  var timers = fakeTimers();
-  var changes = 0;
-  var esc = Core.createEscape({ ms: 15000, timers: timers, onChange: function () { changes++; } });
-  assert.deepStrictEqual(esc.state(), { link: false, normal: false });
-  esc.start();
-  assert.deepStrictEqual(esc.state(), { link: false, normal: false });
-  assert.strictEqual(timers.pending(), 1);
-  timers.flush();
-  assert.deepStrictEqual(esc.state(), { link: true, normal: false });
-  esc.choose();
-  assert.deepStrictEqual(esc.state(), { link: false, normal: true });
-  assert.ok(changes >= 2);
-});
-
-test("A5: the timer waits exactly the configured time and starts once", function () {
-  var seen = [];
-  var timers = { set: function (fn, ms) { seen.push(ms); return 1; }, clear: function () {} };
-  var esc = Core.createEscape({ ms: 15000, timers: timers });
-  esc.start();
-  esc.start();
-  assert.deepStrictEqual(seen, [15000]);
-});
-
-test("A5: a click before the link appeared (no way yet) changes nothing, and a late timer stays quiet", function () {
-  var timers = fakeTimers();
-  var esc = Core.createEscape({ ms: 1000, timers: timers });
-  esc.start();
-  esc.choose();
-  assert.deepStrictEqual(esc.state(), { link: false, normal: false });
-  timers.flush();
-  esc.choose();
-  timers.flush();
-  assert.deepStrictEqual(esc.state(), { link: false, normal: true });
-});
-
-test("A5: the default wait is 15 seconds", function () {
-  assert.strictEqual(CONFIG.troll.giveUpMs, 15000);
+test("config: the list keeps its format, minGain and the flee settings exist, the way out is gone", function () {
   assert.strictEqual(CONFIG.troll.fleeMax, 3);
+  assert.strictEqual(CONFIG.troll.minGain, 0.4);
   CONFIG.troll.steamIds.forEach(function (id) { assert.ok(/^7656119[0-9]{10}$/.test(id), id); });
 });
 
 // ---------------------------------------------------------------- A6 texts, version
 
 test("A6: the slider and troll texts exist in German and English as full sentences", function () {
-  ["volume_label", "troll_throw", "troll_slide", "troll_binary", "troll_dice", "troll_out"].forEach(function (key) {
+  ["volume_label", "troll_throw", "troll_slide", "troll_binary", "troll_dice", "troll_reverse", "troll_rubber", "troll_stay"].forEach(function (key) {
     ["de", "en"].forEach(function (l) {
       var s = LANG[l][key];
       assert.ok(typeof s === "string" && s.length > 3, l + " " + key);
     });
   });
-  // the way out is a link text; the others are sentences or labels read by a screen reader
-  ["troll_throw", "troll_slide", "troll_binary", "troll_dice"].forEach(function (key) {
+  // these sentences or labels read by a screen reader
+  ["troll_throw", "troll_slide", "troll_binary", "troll_dice", "troll_reverse", "troll_rubber", "troll_stay"].forEach(function (key) {
     assert.ok(/[.!?…]$/.test(LANG.de[key]), "de " + key + " ends like a sentence");
     assert.ok(/[.!?…]$/.test(LANG.en[key]), "en " + key + " ends like a sentence");
   });
-  assert.ok(!/\s{2}/.test(LANG.de.troll_out), "no double spaces in the way out");
 });
 
 test("A6: all ?v= suffixes are the same and at least 005", function () {

@@ -502,13 +502,13 @@ var Core = (function () {
   // the attribution lives in site/audio/CREDITS.md.
   function musicView(s, t) {
     if (s.blocked) return { text: t.music_blocked, label: t.music_blocked };
-    var label = s.on ? t.music_label_off : t.music_label_on;
+    var label = s.on && !s.muted ? t.music_label_off : t.music_label_on;
     return { text: "", label: label };
   }
 
   // Which speaker the music button draws: "off" (struck through), "mute" (slider at 0), "low", "high".
   function speakerIcon(s, gain) {
-    if (!s.on || s.blocked) return "off";
+    if (!s.on || s.blocked || s.muted) return "off";
     var g = typeof gain === "number" && isFinite(gain) ? gain : 1;
     if (g < 0.005) return "mute";
     return g < 0.5 ? "low" : "high";
@@ -559,23 +559,37 @@ var Core = (function () {
 
   // ---------------------------------------------------------------- troll sliders (spec 004)
 
-  var TROLL_KINDS = ["wurf", "rutsch", "binaer", "wuerfel"];
+  var NORMAL_SLIDERS = ["regler", "binaer", "wurf"];
+  var BUTTON_TROLLS = ["flucht", "bestaetigung", "ablauf", "laden", "captcha", "falsch"];
+  var SLIDER_TROLLS = ["rutsch", "wuerfel", "umgekehrt", "gummi"];
   var TROLL_BITS = 7;
   var THROW_G = 4;
   var THROW_K = 4;
   var THROW_MAX_PULL = 0.5;
   var THROW_MAX_V = THROW_K * THROW_MAX_PULL;
 
-  // Who is pranked and with which slider. forced is the demo parameter: "1" or a kind.
-  function trollPlan(steamid, steamIds, forced, rnd) {
-    function pick() {
-      var i = Math.min(Math.floor(rnd() * TROLL_KINDS.length), TROLL_KINDS.length - 1);
-      return TROLL_KINDS[i < 0 ? 0 : i];
+  function pickFrom(list, rnd) {
+    var i = Math.min(Math.floor(rnd() * list.length), list.length - 1);
+    return list[i < 0 ? 0 : i];
+  }
+
+  // What a player gets (spec 006). o: steamid, steamIds (the list), troll and fun (the demo parameters, already
+  // locked by trollForced), rnd. Normal players roll one of three real sliders; listed players (or ?troll=) get
+  // a button prank and a slider prank.
+  function funPlan(o) {
+    var rnd = o.rnd || Math.random;
+    var forced = typeof o.troll === "string" ? o.troll : "";
+    function trolled(button, slider) {
+      return { troll: true, button: button || pickFrom(BUTTON_TROLLS, rnd), slider: slider || pickFrom(SLIDER_TROLLS, rnd) };
     }
-    if (forced === "1") return { troll: true, kind: pick() };
-    if (TROLL_KINDS.indexOf(forced) >= 0) return { troll: true, kind: forced };
-    if (isList(steamIds) && isSteamId64(steamid) && steamIds.indexOf(steamid) >= 0) return { troll: true, kind: pick() };
-    return { troll: false, kind: "" };
+    if (forced === "1") return trolled("", "");
+    if (BUTTON_TROLLS.indexOf(forced) >= 0) return trolled(forced, "");
+    if (SLIDER_TROLLS.indexOf(forced) >= 0) return trolled("", forced);
+    var pair = forced.split(",");
+    if (pair.length === 2 && BUTTON_TROLLS.indexOf(pair[0]) >= 0 && SLIDER_TROLLS.indexOf(pair[1]) >= 0) return trolled(pair[0], pair[1]);
+    if (isList(o.steamIds) && isSteamId64(o.steamid) && o.steamIds.indexOf(o.steamid) >= 0) return trolled("", "");
+    var slider = NORMAL_SLIDERS.indexOf(o.fun) >= 0 ? o.fun : pickFrom(NORMAL_SLIDERS, rnd);
+    return { troll: false, button: "", slider: slider };
   }
 
   // Landing point (0..1) of a ball thrown from x0 with speed v at the angle (radians): range = v^2 sin(2a) / g.
@@ -631,36 +645,294 @@ var Core = (function () {
     return bits;
   }
 
-  // A random volume in whole percent.
-  function diceValue(rnd) {
-    return Math.round(clamp01(rnd()) * 100) / 100;
+  // A random volume in whole percent, from min (0..1, standard 0) up to 1.
+  function diceValue(rnd, min) {
+    var lo = typeof min === "number" && isFinite(min) ? clamp01(min) : 0;
+    return Math.round((lo + clamp01(rnd()) * (1 - lo)) * 100) / 100;
   }
 
-  // The fleeing music button: max escapes to random places in the tile, then it behaves. The keyboard never makes it flee.
-  // bounds: tile width w and height h, button width bw and height bh (all px); positions are top left corners.
+  // +10 percent of the full scale, never above 1 (the wrong button).
+  function louder(gain, step) {
+    var g = typeof gain === "number" && isFinite(gain) ? gain : 1;
+    return clamp01(Math.round((g + (typeof step === "number" ? step : 0.1)) * 100) / 100);
+  }
+
+  // The rubber band slider springs back to 1 after letting go: t in seconds since the release, from the value at the
+  // release. It swings a little above (clamped) and below the top before it rests.
+  var RUBBER_MS = 1500;
+  function rubberBand(from, t) {
+    var f = clamp01(from);
+    if (!(t < RUBBER_MS / 1000)) return 1;
+    if (!(t > 0)) return f;
+    return clamp01(1 - (1 - f) * Math.exp(-5 * t) * Math.cos(12 * t));
+  }
+
+  // The reverse slider: pushing to the left makes it louder, every release flips the direction, the arrow lies.
+  function createReverse() {
+    var inverted = true;
+    return {
+      gain: function (pos) {
+        var p = clamp01(pos);
+        return inverted ? 1 - p : p;
+      },
+      release: function () {
+        inverted = !inverted;
+      },
+      inverted: function () {
+        return inverted;
+      },
+      // The louder direction is "left" while inverted; the arrow shows the other one.
+      arrow: function () {
+        return inverted ? "right" : "left";
+      }
+    };
+  }
+
+  // ---------------------------------------------------------------- screen flee (spec 006, from the tile flee of spec 004)
+
+  // Distance from a point to a rectangle (0 inside).
+  function rectDistance(r, p) {
+    var dx = Math.max(r.x - p.x, 0, p.x - (r.x + r.w));
+    var dy = Math.max(r.y - p.y, 0, p.y - (r.y + r.h));
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  function rectsOverlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  // A new top left corner for the pill: inside the window with the margin, off the locked areas, at least near px from the mouse.
+  // geo: vw, vh (window), w, h (the pill), edge, near, locked (list of rectangles), mouse.
+  function fleeTarget(geo, rnd) {
+    var edge = typeof geo.edge === "number" && geo.edge >= 0 ? geo.edge : 16;
+    var near = typeof geo.near === "number" ? geo.near : 80;
+    var locked = isList(geo.locked) ? geo.locked : [];
+    var maxX = Math.max(edge, geo.vw - geo.w - edge);
+    var maxY = Math.max(edge, geo.vh - geo.h - edge);
+    var best = null;
+    var bestScore = -1;
+    for (var i = 0; i < 60; i++) {
+      var x = edge + Math.min(Math.floor(rnd() * (maxX - edge + 1)), maxX - edge);
+      var y = edge + Math.min(Math.floor(rnd() * (maxY - edge + 1)), maxY - edge);
+      var rect = { x: x, y: y, w: geo.w, h: geo.h };
+      var free = true;
+      for (var k = 0; k < locked.length; k++) if (rectsOverlap(rect, locked[k])) free = false;
+      var d = geo.mouse ? rectDistance(rect, geo.mouse) : near;
+      if (free && d >= near) return { x: x, y: y };
+      var score = (free ? 1e6 : 0) + d;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x: x, y: y };
+      }
+    }
+    return best;
+  }
+
+  // The fleeing pill: when the mouse comes closer than near px it jumps somewhere else in the window, max times per load.
+  // geo for move: vw, vh, the pill (x, y, w, h) and the locked areas.
   function createFlee(o) {
     var max = o && typeof o.max === "number" ? o.max : 3;
+    var near = o && typeof o.near === "number" ? o.near : 80;
+    var edge = o && typeof o.edge === "number" ? o.edge : 16;
     var rnd = (o && o.rnd) || Math.random;
     var used = 0;
     return {
-      click: function (keyboard, bounds) {
-        if (keyboard || used >= max) return { fled: false };
+      move: function (mouse, geo) {
+        if (used >= max) return { fled: false };
+        if (rectDistance({ x: geo.x, y: geo.y, w: geo.w, h: geo.h }, mouse) >= near) return { fled: false };
         used++;
-        var edge = typeof bounds.edge === "number" && bounds.edge > 0 ? bounds.edge : 0;
-        var rw = Math.max(0, bounds.w - bounds.bw - 2 * edge);
-        var rh = Math.max(0, bounds.h - bounds.bh - 2 * edge);
-        var x = edge + Math.min(Math.floor(rnd() * (rw + 1)), rw);
-        var y = edge + Math.min(Math.floor(rnd() * (rh + 1)), rh);
-        var a = bounds.avoid;
-        if (a && x < a.x + a.w && x + bounds.bw > a.x && y < a.y + a.h && y + bounds.bh > a.y) {
-          // Step out of the pill: to its left when there is room, else below it.
-          if (a.x - bounds.bw >= edge) x = Math.min(x, a.x - bounds.bw);
-          else y = Math.min(a.y + a.h, edge + rh);
-        }
-        return { fled: true, x: x, y: y };
+        var p = fleeTarget({ vw: geo.vw, vh: geo.vh, w: geo.w, h: geo.h, edge: edge, near: near, locked: geo.locked, mouse: mouse }, rnd);
+        return { fled: true, x: p.x, y: p.y };
+      },
+      finished: function () {
+        return used >= max;
       },
       count: function () {
         return used;
+      }
+    };
+  }
+
+  // ---------------------------------------------------------------- button pranks (spec 006)
+
+  // The endless confirmation: question n of the list, after the last it starts over and counts.
+  function createConfirm(o) {
+    var questions = o.questions || [];
+    var n = 0;
+    function view() {
+      if (n === 0 || !questions.length) return null;
+      return { text: questions[(n - 1) % questions.length], n: n, counter: n > questions.length ? n : 0 };
+    }
+    return {
+      view: view,
+      click: function () {
+        if (n === 0) n = 1;
+        return view();
+      },
+      answer: function (yes) {
+        if (n === 0) return null;
+        if (!yes) {
+          n = 0;
+          return null;
+        }
+        n++;
+        return view();
+      },
+      close: function () {
+        n = 0;
+      },
+      setQuestions: function (list) {
+        questions = list || [];
+      },
+      state: function () {
+        return { n: n };
+      }
+    };
+  }
+
+  // The mute that wears off: the click mutes, after ms it is over (onChange gets { muted, expired }).
+  function createExpiringMute(o) {
+    var timers = o.timers || {
+      set: function (fn, ms) { return setTimeout(fn, ms); },
+      clear: function (id) { clearTimeout(id); }
+    };
+    var muted = false;
+    function notify(expired) {
+      if (typeof o.onChange === "function") o.onChange({ muted: muted, expired: expired });
+    }
+    return {
+      click: function () {
+        if (muted) return;
+        muted = true;
+        timers.set(function () {
+          muted = false;
+          notify(true);
+        }, o.ms);
+        notify(false);
+      },
+      state: function () {
+        return { muted: muted };
+      }
+    };
+  }
+
+  // The "mute is loading" bar: fast to 99 percent, then it stays there.
+  function loadingPercent(ms) {
+    if (!(ms > 0)) return 0;
+    var x = Math.min(1, ms / 3000);
+    return Math.min(99, Math.floor(100 * (1 - Math.pow(1 - x, 3))));
+  }
+
+  // The captcha: every selection is wrong, a different puzzle follows. The first one is puzzle 0.
+  function createCaptcha(o) {
+    var puzzles = o.puzzles || [];
+    var rnd = o.rnd || Math.random;
+    var cur = 0;
+    return {
+      current: function () {
+        return puzzles[cur];
+      },
+      submit: function () {
+        var message = puzzles[cur].fail;
+        cur = pickTrack(puzzles.length, rnd, cur);
+        return { ok: false, message: message };
+      },
+      setPuzzles: function (list) {
+        puzzles = list || [];
+      }
+    };
+  }
+
+  // One state machine per button prank. o: player (setMuted, next, gain, setGain), timers, rnd, t (texts), muteMs, onChange(view).
+  // The view: dialog (null, the confirmation or the captcha), note (a text for the hint line) and bar (-1 or 0..99).
+  // None of them switches the music off for good: only the expiring mute silences it, for muteMs at most.
+  function createButtonTroll(kind, o) {
+    var player = o.player;
+    var t = o.t || {};
+    var rnd = o.rnd || Math.random;
+    var noteKey = "";
+    var confirm = createConfirm({ questions: t.confirm_questions });
+    var captcha = createCaptcha({ puzzles: t.captcha_puzzles, rnd: rnd });
+    var captchaOpen = false;
+    var captchaMessage = "";
+    var loading = false;
+    var percent = -1;
+    var mute = createExpiringMute({
+      ms: typeof o.muteMs === "number" ? o.muteMs : 5000,
+      timers: o.timers,
+      onChange: function (s) {
+        player.setMuted(s.muted);
+        noteKey = s.expired ? "troll_mute_expired" : "";
+        notify();
+      }
+    });
+
+    function view() {
+      var dialog = null;
+      var q = confirm.view();
+      if (q) dialog = { type: "confirm", text: q.text, n: q.n, counter: q.counter };
+      else if (captchaOpen && captcha.current()) {
+        var p = captcha.current();
+        dialog = { type: "captcha", prompt: p.prompt, cells: p.cells, message: captchaMessage };
+      }
+      return { dialog: dialog, note: noteKey && t[noteKey] ? t[noteKey] : "", bar: loading ? percent : -1 };
+    }
+
+    function notify() {
+      if (typeof o.onChange === "function") o.onChange(view());
+      return view();
+    }
+
+    return {
+      kind: kind,
+      view: view,
+      click: function () {
+        if (kind === "flucht") noteKey = "troll_stay";
+        else if (kind === "bestaetigung") confirm.click();
+        else if (kind === "ablauf") mute.click();
+        else if (kind === "laden") {
+          if (!loading) {
+            loading = true;
+            percent = 0;
+            noteKey = "";
+          }
+        } else if (kind === "captcha") {
+          captchaOpen = true;
+          captchaMessage = "";
+        } else if (kind === "falsch") {
+          player.next();
+          player.setGain(louder(player.gain()), true);
+        }
+        return notify();
+      },
+      answer: function (yes) {
+        if (kind === "bestaetigung") confirm.answer(yes);
+        return notify();
+      },
+      pick: function (selection) {
+        if (kind === "captcha" && captchaOpen) captchaMessage = captcha.submit(selection).message;
+        return notify();
+      },
+      close: function () {
+        confirm.close();
+        captchaOpen = false;
+        captchaMessage = "";
+        return notify();
+      },
+      barClick: function () {
+        if (kind === "laden" && loading) noteKey = "troll_almost";
+        return notify();
+      },
+      // ms since the bar started; returns the percent shown.
+      tick: function (ms) {
+        if (!loading) return -1;
+        percent = Math.max(percent, loadingPercent(ms));
+        return percent;
+      },
+      setTexts: function (next) {
+        t = next || {};
+        confirm.setQuestions(t.confirm_questions);
+        captcha.setPuzzles(t.captcha_puzzles);
       }
     };
   }
@@ -670,50 +942,9 @@ var Core = (function () {
     return demo && typeof value === "string" ? value : "";
   }
 
-  // A click without a position (detail 0) comes from the keyboard.
-  function isKeyboardClick(e) {
-    return !!e && e.detail === 0;
-  }
-
   // The volume area is greyed out while the music is off or blocked.
   function volumeDimmed(s) {
     return !(s.on && !s.blocked);
-  }
-
-  // The way out of the prank: the link appears after ms, choosing it ends the prank for this load.
-  function createEscape(o) {
-    var timers = o.timers || {
-      set: function (fn, ms) { return setTimeout(fn, ms); },
-      clear: function (id) { clearTimeout(id); }
-    };
-    var started = false;
-    var link = false;
-    var normal = false;
-    var timerId = null;
-    function notify() {
-      if (typeof o.onChange === "function") o.onChange({ link: link, normal: normal });
-    }
-    return {
-      state: function () {
-        return { link: link, normal: normal };
-      },
-      start: function () {
-        if (started) return;
-        started = true;
-        timerId = timers.set(function () {
-          timerId = null;
-          if (normal) return;
-          link = true;
-          notify();
-        }, o.ms);
-      },
-      choose: function () {
-        if (!link) return;
-        link = false;
-        normal = true;
-        notify();
-      }
-    };
   }
 
   // Plays the tracks one after the other. audio is an Audio element (or a stand-in in tests), timers is { set, clear }.
@@ -736,13 +967,25 @@ var Core = (function () {
     var gain = vstore ? clamp01(Number(vstore.get())) : 1;
     if (!isFinite(gain)) gain = 1;
     var base = musicVolume(undefined, o.damping);
+    // floor: lowest share of the damped volume (pranked players); muted: the temporary mute; readOnly: forced on, nothing is saved.
+    var floor = 0;
+    var muted = false;
+    var readOnly = false;
     var level = base * gain;
     var fadeId = null;
+
+    function recalc() {
+      level = muted ? 0 : base * Math.max(gain, floor);
+    }
+
+    function applyLevel() {
+      if (on && fadeId === null) audio.volume = level;
+    }
     var ended = false;
     var failures = 0;
 
     function state() {
-      return { on: on, blocked: blocked, title: current >= 0 ? musicTitle(tracks[current]) : "" };
+      return { on: on, blocked: blocked, muted: muted, title: current >= 0 ? musicTitle(tracks[current]) : "" };
     }
 
     function notify() {
@@ -863,6 +1106,7 @@ var Core = (function () {
           notify();
           return;
         }
+        if (on && readOnly) return;
         if (on) {
           on = false;
           if (!o.forceOff) o.store.set(false);
@@ -887,19 +1131,56 @@ var Core = (function () {
       },
       setVolume: function (v) {
         base = musicVolume(v, o.damping);
-        level = base * gain;
-        if (on && fadeId === null) audio.volume = level;
+        recalc();
+        applyLevel();
       },
       // The slider value; noSave keeps it out of the storage (for animations that save at the end).
       setGain: function (g, noSave) {
         var n = typeof g === "number" || typeof g === "string" ? Number(g) : NaN;
         gain = isFinite(n) ? clamp01(n) : 1;
-        level = base * gain;
-        if (vstore && !noSave) vstore.set(gain);
-        if (on && fadeId === null) audio.volume = level;
+        recalc();
+        if (vstore && !noSave && !readOnly) vstore.set(gain);
+        applyLevel();
       },
       gain: function () {
         return gain;
+      },
+      // Lowest share (0..1) of the damped volume the music may have (the prank slider can not go below it).
+      setFloor: function (f) {
+        floor = typeof f === "number" && isFinite(f) ? clamp01(f) : 0;
+        recalc();
+        applyLevel();
+      },
+      // The temporary mute of the expiring-mute prank: no fade, nothing saved.
+      setMuted: function (m) {
+        muted = !!m;
+        recalc();
+        if (on) {
+          stopFade();
+          audio.volume = level;
+        }
+        notify();
+      },
+      // The prankee's music: forced on, never switched off by the button, nothing is written to the storage.
+      setReadOnly: function (b) {
+        readOnly = !!b;
+        if (!readOnly || !tracks.length || on) return;
+        on = true;
+        blocked = false;
+        failures = 0;
+        if (current < 0 || ended) playNew(level);
+        else if (!playing) {
+          audio.volume = level;
+          callPlay();
+        }
+        notify();
+      },
+      // The next track now (the wrong button), at the current level.
+      next: function () {
+        if (!on || !tracks.length) return;
+        stopFade();
+        playNew(level);
+        notify();
       }
     };
   }
@@ -987,11 +1268,24 @@ var Core = (function () {
     createMusicStore: createMusicStore,
     createMusicPlayer: createMusicPlayer,
     createVolumeStore: createVolumeStore,
-    TROLL_KINDS: TROLL_KINDS,
+    NORMAL_SLIDERS: NORMAL_SLIDERS,
+    BUTTON_TROLLS: BUTTON_TROLLS,
+    SLIDER_TROLLS: SLIDER_TROLLS,
     TROLL_BITS: TROLL_BITS,
     THROW_G: THROW_G,
     THROW_MAX_V: THROW_MAX_V,
-    trollPlan: trollPlan,
+    RUBBER_MS: RUBBER_MS,
+    funPlan: funPlan,
+    louder: louder,
+    rubberBand: rubberBand,
+    createReverse: createReverse,
+    rectDistance: rectDistance,
+    fleeTarget: fleeTarget,
+    createConfirm: createConfirm,
+    createExpiringMute: createExpiringMute,
+    loadingPercent: loadingPercent,
+    createCaptcha: createCaptcha,
+    createButtonTroll: createButtonTroll,
     throwLanding: throwLanding,
     throwPull: throwPull,
     throwDuration: throwDuration,
@@ -1002,9 +1296,7 @@ var Core = (function () {
     diceValue: diceValue,
     createFlee: createFlee,
     trollForced: trollForced,
-    isKeyboardClick: isKeyboardClick,
     volumeDimmed: volumeDimmed,
-    createEscape: createEscape,
     normalizeActivity: normalizeActivity,
     shortFileName: shortFileName
   };
