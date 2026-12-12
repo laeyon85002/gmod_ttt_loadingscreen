@@ -76,3 +76,4 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .saying { display: flex; align-items: center; padding: 1.4vh 1.4vw; }
 .saying i { font-style: normal; color: #9d6cf0; font-weight: 800; font-size: 1.3vw; margin-right: .8vw; }
 .saying b { font-size: .95vw; flex: 1; font-weight: 600; line-height: 1.35; transition: opacity .4s; display: block; }
+.saying b::after { content: attr(data-close); color: #9d6cf0; font-weight: 800; margin-left: .15em; }

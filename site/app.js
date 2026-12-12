@@ -132,6 +132,7 @@
     document.title = t.page_title;
     if (!statusSet) $("status").textContent = t.status_waiting;
     $("quote").textContent = t.quote_mark;
+    $("saying").setAttribute("data-close", t.quote_close);
     sayings.set(sayingTexts());
     renderMe();
     rebuildFacts();

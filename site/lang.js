@@ -24,6 +24,7 @@ var LANG = {
     online_more_word: "weitere",
     legend_team: "Team",
     quote_mark: "„",
+    quote_close: "“",
     fact_title: "Unnützes Wissen",
 
     fact_lotr: "Deine {h} h entsprechen {n} Mal Herr der Ringe (Extended). Eine Pinkelpause war nicht drin.",
@@ -128,6 +129,7 @@ var LANG = {
     online_more_word: "more",
     legend_team: "Team",
     quote_mark: "“",
+    quote_close: "”",
     fact_title: "Useless facts",
 
     fact_lotr: "Your {h} h equal {n} runs of The Lord of the Rings (Extended). No bathroom break included.",
