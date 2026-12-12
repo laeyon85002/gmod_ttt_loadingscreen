@@ -61,7 +61,7 @@ Wer die Musik nicht mag, schaltet sie mit einem Klick dauerhaft ab.
   - Ein Klick startet die Musik.
   - Die gespeicherte Wahl bleibt „an“.
 - **R6 Namensnennung:**
-  - Titel und Urheber stehen im Tooltip des Knopfs („Musik ausschalten (Lobby Time – Kevin MacLeod)“). Auf der Kachel steht kein Songtitel (Leon, 2026-12-12).
+  - Kein Songtitel auf der Seite, auch nicht im Tooltip (Leon, 2026-12-12). Die Namensnennung steht in `site/audio/CREDITS.md`.
   - Die Datei `site/audio/CREDITS.md` führt alle Stücke mit Titel, Urheber, Quelle (URL), Lizenz (URL) und dem Hinweis, dass sie für das Web neu kodiert wurden.
   - Bei CC BY steht der übliche Satz von incompetech: „Licensed under Creative Commons: By Attribution 4.0“.
 - **R7 Dateien:**

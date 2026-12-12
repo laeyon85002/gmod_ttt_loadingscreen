@@ -353,15 +353,28 @@ test("the page has the music button inside the server card and an audio element"
   assert.ok(/id="musicTitle"/.test(brand));
 });
 
-test("musicView shows no song title on the card, only the blocked hint; the title stays in the tooltip", function () {
+test("musicView shows no song title, neither on the card nor in the tooltip", function () {
   var t = { music_blocked: "B", music_label_off: "OFF", music_label_on: "ON" };
   var on = Core.musicView({ on: true, blocked: false, title: "Lobby Time – Kevin MacLeod" }, t);
   assert.strictEqual(on.text, "");
-  assert.strictEqual(on.label, "OFF (Lobby Time – Kevin MacLeod)");
+  assert.strictEqual(on.label, "OFF");
   var off = Core.musicView({ on: false, blocked: false, title: "Lobby Time – Kevin MacLeod" }, t);
   assert.strictEqual(off.text, "");
-  assert.strictEqual(off.label, "ON (Lobby Time – Kevin MacLeod)");
+  assert.strictEqual(off.label, "ON");
   var blocked = Core.musicView({ on: true, blocked: true, title: "" }, t);
   assert.strictEqual(blocked.text, "B");
   assert.strictEqual(blocked.label, "B");
+});
+
+test("speakerIcon follows the slider: muted at 0, one wave when quiet, two when loud", function () {
+  var on = { on: true, blocked: false };
+  assert.strictEqual(Core.speakerIcon(on, 0), "mute");
+  assert.strictEqual(Core.speakerIcon(on, 0.004), "mute");
+  assert.strictEqual(Core.speakerIcon(on, 0.2), "low");
+  assert.strictEqual(Core.speakerIcon(on, 0.49), "low");
+  assert.strictEqual(Core.speakerIcon(on, 0.5), "high");
+  assert.strictEqual(Core.speakerIcon(on, 1), "high");
+  assert.strictEqual(Core.speakerIcon({ on: false, blocked: false }, 1), "off");
+  assert.strictEqual(Core.speakerIcon({ on: true, blocked: true }, 1), "off");
+  assert.strictEqual(Core.speakerIcon(on, undefined), "high");
 });

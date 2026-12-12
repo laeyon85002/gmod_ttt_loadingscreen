@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>SuperSport1988</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="style.css?v=004">
+<link rel="stylesheet" href="style.css?v=010">
 </head>
 <body>
 <div class="bgl bg-a on" id="bgA"></div>
@@ -27,17 +27,24 @@
   <div class="card brand">
     <img class="logo" id="logo" alt="" width="64" height="64">
     <div class="brandtext">
-      <div class="facts hide" id="facts"><span id="metaMode" class="hide"><span data-i18n="facts_mode"></span> <b id="mode"></b></span><i id="factsSep" class="hide"></i><span id="metaSlots" class="hide"><span data-i18n="facts_slots"></span> <b id="slots"></b></span></div>
+      <div class="facts hide" id="facts"><span id="metaMode" class="hide"><b id="mode"></b></span></div>
       <b id="brandName"></b><span id="slogan" data-i18n="slogan"></span>
     </div>
+    <div class="soundchip" id="soundChip" aria-hidden="true"></div>
     <button type="button" class="musicbtn" id="musicBtn" aria-pressed="true">
       <svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">
         <path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor"/>
-        <path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <path class="wave w2" d="M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
         <path class="strike" d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
     </button>
+    <div class="volbox">
+      <input type="range" class="volume" id="volume" min="0" max="100" step="1" value="100">
+      <div class="troll hide" id="troll"></div>
+    </div>
     <div class="musictitle hide" id="musicTitle"></div>
+    <button type="button" class="trollout hide" id="trollOut" data-i18n="troll_out"></button>
   </div>
 
   <div class="card hide" id="meCard">
@@ -68,9 +75,9 @@
   <div class="card saying" id="sayingCard"><b id="saying"></b></div>
 </div>
 
-<script src="config.js?v=004"></script>
-<script src="lang.js?v=004"></script>
-<script src="core.js?v=004"></script>
-<script src="app.js?v=004"></script>
+<script src="config.js?v=010"></script>
+<script src="lang.js?v=010"></script>
+<script src="core.js?v=010"></script>
+<script src="app.js?v=010"></script>
 </body>
 </html>

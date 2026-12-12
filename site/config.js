@@ -110,11 +110,20 @@ var CONFIG = {
   // At most this many places in the online list (four rows of five).
   onlineMax: 20,
   requestTimeoutMs: 3000,
+  // Pranks (spec 004): players on this list (SteamID64 strings) get a music button that runs away and a silly volume slider.
+  // giveUpMs: after this time a link brings the normal slider; fleeMax: how often the button runs away per load.
+  troll: {
+    steamIds: [],
+    giveUpMs: 15000,
+    fleeMax: 3
+  },
   // Waiting music: damping times the GMod music volume, fadeMs for switching on and off. Credits: audio/CREDITS.md.
   music: {
     damping: 0.3,
     fadeMs: 500,
     storageKey: "loadingscreen.music",
+    // The volume slider (0..1, standard 1), saved like the on/off choice.
+    volumeKey: "loadingscreen.volume",
     tracks: [
       { file: "audio/bossa-nova.ogg", title: "Bossa Nova", artist: "Joth", license: "CC0" },
       { file: "audio/two-left-socks.ogg", title: "Two Left Socks", artist: "congusbongus", license: "CC0" },

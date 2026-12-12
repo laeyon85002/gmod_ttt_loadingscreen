@@ -498,11 +498,20 @@ var Core = (function () {
   }
 
   // What the music button shows. The card carries no song title (Leon, 2026-12-12); only the
-  // blocked hint appears as text. Title and artist stay in the tooltip as attribution.
+  // blocked hint appears as text. No song title anywhere, not even in the tooltip (Leon, 2026-12-12);
+  // the attribution lives in site/audio/CREDITS.md.
   function musicView(s, t) {
     if (s.blocked) return { text: t.music_blocked, label: t.music_blocked };
     var label = s.on ? t.music_label_off : t.music_label_on;
-    return { text: "", label: s.title ? label + " (" + s.title + ")" : label };
+    return { text: "", label: label };
+  }
+
+  // Which speaker the music button draws: "off" (struck through), "mute" (slider at 0), "low", "high".
+  function speakerIcon(s, gain) {
+    if (!s.on || s.blocked) return "off";
+    var g = typeof gain === "number" && isFinite(gain) ? gain : 1;
+    if (g < 0.005) return "mute";
+    return g < 0.5 ? "low" : "high";
   }
 
   // The saved on/off choice. Anything that goes wrong with the storage means "on" and no error.
@@ -525,6 +534,188 @@ var Core = (function () {
     };
   }
 
+  // The saved slider value (0..1). Anything that goes wrong with the storage means 1 and no error.
+  function createVolumeStore(storage, key) {
+    return {
+      get: function () {
+        try {
+          var raw = storage.getItem(key);
+          if (raw === null || raw === undefined || raw === "") return 1;
+          var n = Number(raw);
+          return isFinite(n) ? clamp01(n) : 1;
+        } catch (e) {
+          return 1;
+        }
+      },
+      set: function (v) {
+        try {
+          storage.setItem(key, String(clamp01(v)));
+        } catch (e) {
+          // the value is lost, the page goes on
+        }
+      }
+    };
+  }
+
+  // ---------------------------------------------------------------- troll sliders (spec 004)
+
+  var TROLL_KINDS = ["wurf", "rutsch", "binaer", "wuerfel"];
+  var TROLL_BITS = 7;
+  var THROW_G = 4;
+  var THROW_K = 4;
+  var THROW_MAX_PULL = 0.5;
+  var THROW_MAX_V = THROW_K * THROW_MAX_PULL;
+
+  // Who is pranked and with which slider. forced is the demo parameter: "1" or a kind.
+  function trollPlan(steamid, steamIds, forced, rnd) {
+    function pick() {
+      var i = Math.min(Math.floor(rnd() * TROLL_KINDS.length), TROLL_KINDS.length - 1);
+      return TROLL_KINDS[i < 0 ? 0 : i];
+    }
+    if (forced === "1") return { troll: true, kind: pick() };
+    if (TROLL_KINDS.indexOf(forced) >= 0) return { troll: true, kind: forced };
+    if (isList(steamIds) && isSteamId64(steamid) && steamIds.indexOf(steamid) >= 0) return { troll: true, kind: pick() };
+    return { troll: false, kind: "" };
+  }
+
+  // Landing point (0..1) of a ball thrown from x0 with speed v at the angle (radians): range = v^2 sin(2a) / g.
+  function throwLanding(x0, v, angle) {
+    return clamp01(x0 + v * v * Math.sin(2 * angle) / THROW_G);
+  }
+
+  // Speed and angle from the pull of the pointer relative to the ball (bar widths, y up): the ball flies the other way.
+  function throwPull(px, py) {
+    var len = Math.sqrt(px * px + py * py);
+    if (len === 0) return { v: 0, angle: 0 };
+    var f = len > THROW_MAX_PULL ? THROW_MAX_PULL / len : 1;
+    var vx = -px * f;
+    var vy = Math.max(-py * f, 0);
+    return { v: Math.sqrt(vx * vx + vy * vy) * THROW_K, angle: Math.atan2(vy, vx) };
+  }
+
+  function throwDuration(v, angle) {
+    return Math.max(0, 2 * v * Math.sin(angle) / THROW_G);
+  }
+
+  // Ball position t seconds after the throw: x in 0..1 along the bar, y the height above it.
+  function throwPosition(x0, v, angle, t) {
+    var T = throwDuration(v, angle);
+    var tt = t < 0 ? 0 : t > T ? T : t;
+    return {
+      x: clamp01(x0 + v * Math.cos(angle) * tt),
+      y: Math.max(0, v * Math.sin(angle) * tt - THROW_G * tt * tt / 2)
+    };
+  }
+
+  // Slide toward the middle: speed in value per second, never past 0.5.
+  function slideStep(value, dt, speed) {
+    if (!(dt > 0)) return value;
+    var d = 0.5 - value;
+    var step = speed * dt;
+    if (Math.abs(d) <= step) return 0.5;
+    return value + (d > 0 ? step : -step);
+  }
+
+  // Seven boxes (most significant first) as a binary number 0..127, mapped to 0..1.
+  function binaryValue(bits) {
+    if (!isList(bits)) return 0;
+    var n = 0;
+    for (var i = 0; i < TROLL_BITS; i++) n = n * 2 + (bits[i] ? 1 : 0);
+    return n / (Math.pow(2, TROLL_BITS) - 1);
+  }
+
+  function binaryBits(value) {
+    var n = Math.round(clamp01(value) * (Math.pow(2, TROLL_BITS) - 1));
+    var bits = [];
+    for (var i = TROLL_BITS - 1; i >= 0; i--) bits.push(Math.floor(n / Math.pow(2, i)) % 2 === 1);
+    return bits;
+  }
+
+  // A random volume in whole percent.
+  function diceValue(rnd) {
+    return Math.round(clamp01(rnd()) * 100) / 100;
+  }
+
+  // The fleeing music button: max escapes to random places in the tile, then it behaves. The keyboard never makes it flee.
+  // bounds: tile width w and height h, button width bw and height bh (all px); positions are top left corners.
+  function createFlee(o) {
+    var max = o && typeof o.max === "number" ? o.max : 3;
+    var rnd = (o && o.rnd) || Math.random;
+    var used = 0;
+    return {
+      click: function (keyboard, bounds) {
+        if (keyboard || used >= max) return { fled: false };
+        used++;
+        var edge = typeof bounds.edge === "number" && bounds.edge > 0 ? bounds.edge : 0;
+        var rw = Math.max(0, bounds.w - bounds.bw - 2 * edge);
+        var rh = Math.max(0, bounds.h - bounds.bh - 2 * edge);
+        var x = edge + Math.min(Math.floor(rnd() * (rw + 1)), rw);
+        var y = edge + Math.min(Math.floor(rnd() * (rh + 1)), rh);
+        var a = bounds.avoid;
+        if (a && x < a.x + a.w && x + bounds.bw > a.x && y < a.y + a.h && y + bounds.bh > a.y) {
+          // Step out of the pill: to its left when there is room, else below it.
+          if (a.x - bounds.bw >= edge) x = Math.min(x, a.x - bounds.bw);
+          else y = Math.min(a.y + a.h, edge + rh);
+        }
+        return { fled: true, x: x, y: y };
+      },
+      count: function () {
+        return used;
+      }
+    };
+  }
+
+  // The prank can be forced with ?troll= only in the demo; a real load never takes it from the address.
+  function trollForced(demo, value) {
+    return demo && typeof value === "string" ? value : "";
+  }
+
+  // A click without a position (detail 0) comes from the keyboard.
+  function isKeyboardClick(e) {
+    return !!e && e.detail === 0;
+  }
+
+  // The volume area is greyed out while the music is off or blocked.
+  function volumeDimmed(s) {
+    return !(s.on && !s.blocked);
+  }
+
+  // The way out of the prank: the link appears after ms, choosing it ends the prank for this load.
+  function createEscape(o) {
+    var timers = o.timers || {
+      set: function (fn, ms) { return setTimeout(fn, ms); },
+      clear: function (id) { clearTimeout(id); }
+    };
+    var started = false;
+    var link = false;
+    var normal = false;
+    var timerId = null;
+    function notify() {
+      if (typeof o.onChange === "function") o.onChange({ link: link, normal: normal });
+    }
+    return {
+      state: function () {
+        return { link: link, normal: normal };
+      },
+      start: function () {
+        if (started) return;
+        started = true;
+        timerId = timers.set(function () {
+          timerId = null;
+          if (normal) return;
+          link = true;
+          notify();
+        }, o.ms);
+      },
+      choose: function () {
+        if (!link) return;
+        link = false;
+        normal = true;
+        notify();
+      }
+    };
+  }
+
   // Plays the tracks one after the other. audio is an Audio element (or a stand-in in tests), timers is { set, clear }.
   // o: audio, tracks, rnd, store, damping, fadeMs, timers, forceOff, onChange(state)
   function createMusicPlayer(o) {
@@ -540,7 +731,12 @@ var Core = (function () {
     var blocked = false;
     var playing = false;
     var current = -1;
-    var level = musicVolume(undefined, o.damping);
+    // The volume the player set with the slider (0..1, standard 1) comes on top of the GMod volume and the damping.
+    var vstore = o.volumeStore || null;
+    var gain = vstore ? clamp01(Number(vstore.get())) : 1;
+    if (!isFinite(gain)) gain = 1;
+    var base = musicVolume(undefined, o.damping);
+    var level = base * gain;
     var fadeId = null;
     var ended = false;
     var failures = 0;
@@ -690,8 +886,20 @@ var Core = (function () {
         notify();
       },
       setVolume: function (v) {
-        level = musicVolume(v, o.damping);
+        base = musicVolume(v, o.damping);
+        level = base * gain;
         if (on && fadeId === null) audio.volume = level;
+      },
+      // The slider value; noSave keeps it out of the storage (for animations that save at the end).
+      setGain: function (g, noSave) {
+        var n = typeof g === "number" || typeof g === "string" ? Number(g) : NaN;
+        gain = isFinite(n) ? clamp01(n) : 1;
+        level = base * gain;
+        if (vstore && !noSave) vstore.set(gain);
+        if (on && fadeId === null) audio.volume = level;
+      },
+      gain: function () {
+        return gain;
       }
     };
   }
@@ -775,8 +983,28 @@ var Core = (function () {
     musicVolume: musicVolume,
     musicTitle: musicTitle,
     musicView: musicView,
+    speakerIcon: speakerIcon,
     createMusicStore: createMusicStore,
     createMusicPlayer: createMusicPlayer,
+    createVolumeStore: createVolumeStore,
+    TROLL_KINDS: TROLL_KINDS,
+    TROLL_BITS: TROLL_BITS,
+    THROW_G: THROW_G,
+    THROW_MAX_V: THROW_MAX_V,
+    trollPlan: trollPlan,
+    throwLanding: throwLanding,
+    throwPull: throwPull,
+    throwDuration: throwDuration,
+    throwPosition: throwPosition,
+    slideStep: slideStep,
+    binaryValue: binaryValue,
+    binaryBits: binaryBits,
+    diceValue: diceValue,
+    createFlee: createFlee,
+    trollForced: trollForced,
+    isKeyboardClick: isKeyboardClick,
+    volumeDimmed: volumeDimmed,
+    createEscape: createEscape,
     normalizeActivity: normalizeActivity,
     shortFileName: shortFileName
   };
