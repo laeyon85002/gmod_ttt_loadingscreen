@@ -33,7 +33,7 @@ var LANG = {
     troll_dice: "Ein Klick würfelt eine Lautstärke. Würfle, bis es passt oder bis die Geduld reicht.",
     troll_out: "Okay, okay …",
     quote_close: "“",
-    slogan: "Täuschen, verwirren, überleben – oder dabei spektakulär scheitern.",
+    slogan: "Unschuldig gucken, schuldig handeln, glorreich scheitern.",
     fact_title: "Unnützes Wissen",
 
     fact_lotr: "Deine {h} h entsprechen {n} Mal Herr der Ringe (Extended). Eine Pinkelpause war nicht drin.",
