@@ -417,16 +417,19 @@ var Core = (function () {
     }
     var total = typeof data.count === "number" && isFinite(data.count) && data.count >= 0 ? Math.floor(data.count) : tiles.length;
     if (total < 1 || !tiles.length) return null;
-    var slots = onlineSlots(tiles.length, rows);
+    // The places follow the real count; players without a profile have no tile but still count in "+N".
+    var slots = onlineSlots(Math.max(total, tiles.length), rows);
     if (!slots) return null;
-    return { count: total, tiles: tiles.slice(0, slots.shown), more: slots.more };
+    var shown = Math.min(slots.shown, tiles.length);
+    return { count: total, tiles: tiles.slice(0, shown), more: Math.max(total - shown, 0) };
   }
 
   // Random order in rounds: every index once per round, never the same index twice in a row.
-  function createShuffle(n, rnd) {
+  // avoid: the index shown just before a new list was set; it does not come first.
+  function createShuffle(n, rnd, avoid) {
     var order = [];
     var pos = 0;
-    var last = -1;
+    var last = typeof avoid === "number" ? avoid : -1;
 
     function reshuffle() {
       var i;

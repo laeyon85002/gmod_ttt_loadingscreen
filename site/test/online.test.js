@@ -163,3 +163,30 @@ test("createShuffle with one or no entries does not break", function () {
   assert.strictEqual(none.next(), -1);
   assert.strictEqual(none.next(), -1);
 });
+
+// ---------------------------------------------------------------- code review C4, C5
+
+test("onlineView: +N counts the players without a profile too (C4)", function () {
+  var v = Core.onlineView({ players: people(20), count: 24 }, 4);
+  assert.strictEqual(v.count, 24);
+  assert.strictEqual(v.tiles.length, 19);
+  assert.strictEqual(v.more, 5);
+  var few = Core.onlineView({ players: people(10), count: 24 }, 4);
+  assert.strictEqual(few.tiles.length, 10);
+  assert.strictEqual(few.more, 14);
+  var gap = Core.onlineView({ players: people(14), count: 16 }, 4);
+  assert.strictEqual(gap.tiles.length, 14);
+  assert.strictEqual(gap.more, 2);
+  assert.strictEqual(Core.onlineView({ players: people(16), count: 16 }, 4).more, 0);
+});
+
+test("createShuffle: the first index of the first round avoids the one shown before (C5)", function () {
+  for (var seed = 1; seed <= 40; seed++) {
+    for (var avoid = 0; avoid < 5; avoid++) {
+      var s = Core.createShuffle(5, seeded(seed), avoid);
+      assert.notStrictEqual(s.next(), avoid, "seed " + seed + ", avoid " + avoid);
+    }
+  }
+  assert.ok(Core.createShuffle(5, seeded(3), -1).next() >= 0);
+  assert.strictEqual(Core.createShuffle(1, seeded(3), 0).next(), 0);
+});

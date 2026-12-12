@@ -71,7 +71,7 @@
     return {
       set: function (next) {
         list = next;
-        shuffle = Core.createShuffle(list.length, Math.random);
+        shuffle = Core.createShuffle(list.length, Math.random, list.indexOf(el.textContent));
         el.className = "";
         showNext(false);
       },
