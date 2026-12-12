@@ -156,6 +156,247 @@
     $("musicTitle").textContent = text;
     $("musicTitle").setAttribute("title", text);
     show("musicTitle", text !== "");
+    var vol = $("volume");
+    if (s.on && !s.blocked) vol.classList.remove("dim");
+    else vol.classList.add("dim");
+    vol.setAttribute("aria-label", t.volume_label);
+    vol.setAttribute("title", t.volume_label);
+    renderTrollTexts();
+  }
+
+  // ---------------------------------------------------------------- volume slider and pranks (spec 004)
+
+  var TROLL_TEXT = { wurf: "troll_throw", rutsch: "troll_slide", binaer: "troll_binary", wuerfel: "troll_dice" };
+  var trollKind = "";
+  var trollOn = false;
+  var flee = null;
+  var trollEscape = null;
+  var stopAnimation = null;
+
+  function setGain(v, noSave) {
+    if (music) music.setGain(v, noSave);
+  }
+
+  function renderTrollTexts() {
+    if (!trollKind) return;
+    var text = t[TROLL_TEXT[trollKind]];
+    $("troll").setAttribute("title", text);
+    $("troll").setAttribute("aria-label", text);
+    $("trollOut").textContent = t.troll_out;
+  }
+
+  // One animation at a time, driven by requestAnimationFrame only while something moves (R7).
+  // step(dtSeconds, nowMs) returns true while it goes on.
+  function animate(step) {
+    if (stopAnimation) stopAnimation();
+    var last = 0;
+    var id = 0;
+    var active = true;
+    function frame(now) {
+      if (!active) return;
+      var dt = last ? (now - last) / 1000 : 0;
+      last = now;
+      if (step(dt, now)) id = window.requestAnimationFrame(frame);
+      else active = false;
+    }
+    stopAnimation = function () {
+      active = false;
+      if (id) window.cancelAnimationFrame(id);
+      stopAnimation = null;
+    };
+    id = window.requestAnimationFrame(frame);
+  }
+
+  function clearBox(box) {
+    while (box.firstChild) box.removeChild(box.firstChild);
+  }
+
+  function el(tag, cls) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    return e;
+  }
+
+  // Throw slider: pull the ball back and let go, the landing point is the volume.
+  function buildThrow(box) {
+    var bar = el("div", "tbar");
+    var ball = el("div", "tball");
+    box.appendChild(bar);
+    box.appendChild(ball);
+    var x = music.gain();
+    var drag = null;
+    function place(px, py) {
+      ball.style.left = (px * 100) + "%";
+      ball.style.transform = "translateY(" + (-py) + "px)";
+    }
+    place(x, 0);
+    ball.addEventListener("mousedown", function (e) {
+      if (stopAnimation) stopAnimation();
+      drag = { sx: e.clientX, sy: e.clientY, w: bar.getBoundingClientRect().width || 1 };
+      e.preventDefault();
+    }, false);
+    document.addEventListener("mousemove", function (e) {
+      if (!drag) return;
+      var dx = (e.clientX - drag.sx) / drag.w;
+      var dy = (e.clientY - drag.sy) / drag.w;
+      var len = Math.sqrt(dx * dx + dy * dy);
+      var f = len > 0.5 ? 0.5 / len : 1;
+      place(Math.min(1, Math.max(0, x + dx * f)), -dy * f * drag.w);
+    }, false);
+    document.addEventListener("mouseup", function (e) {
+      if (!drag) return;
+      var w = drag.w;
+      var pull = Core.throwPull((e.clientX - drag.sx) / w, -(e.clientY - drag.sy) / w);
+      drag = null;
+      if (pull.v < 0.05) {
+        place(x, 0);
+        return;
+      }
+      var T = Core.throwDuration(pull.v, pull.angle);
+      var elapsed = 0;
+      var from = x;
+      animate(function (dt) {
+        elapsed += dt;
+        var pos = Core.throwPosition(from, pull.v, pull.angle, elapsed);
+        place(pos.x, pos.y * w * 0.5);
+        if (elapsed < T) return true;
+        x = Core.throwLanding(from, pull.v, pull.angle);
+        place(x, 0);
+        setGain(x);
+        return false;
+      });
+    }, false);
+  }
+
+  // Slide slider: after letting go it glides to the middle; the value where it stands is what counts.
+  function buildSlide(box) {
+    var input = el("input", "slide");
+    input.type = "range";
+    input.min = "0";
+    input.max = "100";
+    input.step = "1";
+    input.value = String(Math.round(music.gain() * 100));
+    box.appendChild(input);
+    input.addEventListener("input", function () {
+      if (stopAnimation) stopAnimation();
+      setGain(Number(input.value) / 100);
+    }, false);
+    input.addEventListener("change", function () {
+      var v = Number(input.value) / 100;
+      var saved = 0;
+      animate(function (dt, now) {
+        v = Core.slideStep(v, dt, 0.1);
+        input.value = String(Math.round(v * 100));
+        var done = v === 0.5;
+        setGain(v, !done && now - saved < 500);
+        if (!done && now - saved >= 500) saved = now;
+        return !done;
+      });
+    }, false);
+  }
+
+  // Binary slider: seven boxes, the volume is the binary number they show.
+  function buildBinary(box) {
+    var wrap = el("div", "bits");
+    var bits = Core.binaryBits(music.gain());
+    var boxes = [];
+    function read() {
+      var b = [];
+      for (var i = 0; i < boxes.length; i++) b.push(boxes[i].checked);
+      setGain(Core.binaryValue(b));
+    }
+    for (var i = 0; i < Core.TROLL_BITS; i++) {
+      var c = el("input");
+      c.type = "checkbox";
+      c.checked = bits[i];
+      c.addEventListener("change", read, false);
+      boxes.push(c);
+      wrap.appendChild(c);
+    }
+    box.appendChild(wrap);
+  }
+
+  // Dice slider: a click rolls a volume.
+  function buildDice(box) {
+    var wrap = el("div", "dice");
+    var btn = el("button");
+    btn.type = "button";
+    var NS = "http://www.w3.org/2000/svg";
+    function svgEl(name, attrs) {
+      var n = document.createElementNS(NS, name);
+      for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) n.setAttribute(k, attrs[k]);
+      return n;
+    }
+    var svg = svgEl("svg", { viewBox: "0 0 24 24", width: "100%", height: "100%", "aria-hidden": "true" });
+    svg.appendChild(svgEl("rect", { x: "3.5", y: "3.5", width: "17", height: "17", rx: "3.5", fill: "none", stroke: "currentColor", "stroke-width": "1.8" }));
+    var dots = [[8.5, 8.5], [15.5, 8.5], [12, 12], [8.5, 15.5], [15.5, 15.5]];
+    for (var d = 0; d < dots.length; d++) svg.appendChild(svgEl("circle", { cx: String(dots[d][0]), cy: String(dots[d][1]), r: "1.7", fill: "currentColor" }));
+    btn.appendChild(svg);
+    var out = el("span");
+    out.textContent = Math.round(music.gain() * 100) + " %";
+    btn.addEventListener("click", function () {
+      var v = Core.diceValue(Math.random);
+      out.textContent = Math.round(v * 100) + " %";
+      setGain(v);
+    }, false);
+    wrap.appendChild(btn);
+    wrap.appendChild(out);
+    box.appendChild(wrap);
+  }
+
+  function showTroll() {
+    var es = trollEscape.state();
+    var pranked = trollOn && !es.normal;
+    show("volume", !pranked);
+    show("troll", pranked);
+    show("trollOut", pranked && es.link);
+  }
+
+  function startTroll(plan) {
+    if (trollOn || !plan.troll || !music) return;
+    trollOn = true;
+    trollKind = plan.kind;
+    var box = $("troll");
+    clearBox(box);
+    if (plan.kind === "wurf") buildThrow(box);
+    else if (plan.kind === "rutsch") buildSlide(box);
+    else if (plan.kind === "binaer") buildBinary(box);
+    else buildDice(box);
+    flee = Core.createFlee({ max: CONFIG.troll.fleeMax, rnd: Math.random });
+    trollEscape = Core.createEscape({
+      ms: CONFIG.troll.giveUpMs,
+      onChange: function (s) {
+        if (s.normal) {
+          if (stopAnimation) stopAnimation();
+          $("volume").value = String(Math.round(music.gain() * 100));
+        }
+        showTroll();
+      }
+    });
+    trollEscape.start();
+    showTroll();
+    renderTrollTexts();
+  }
+
+  function maybeTroll() {
+    startTroll(Core.trollPlan(steamId, CONFIG.troll.steamIds, demo ? query.troll || "" : "", Math.random));
+  }
+
+  // The music button runs away from the mouse a few times; the keyboard (click without a position) never does.
+  function onMusicClick(e) {
+    if (trollOn && flee && !trollEscape.state().normal) {
+      var card = $("musicBtn").parentNode;
+      var cr = card.getBoundingClientRect();
+      var btn = $("musicBtn");
+      var r = flee.click(e.detail === 0, { w: cr.width, h: cr.height, bw: btn.offsetWidth, bh: btn.offsetHeight });
+      if (r.fled) {
+        btn.style.right = "auto";
+        btn.style.left = r.x + "px";
+        btn.style.top = r.y + "px";
+        return;
+      }
+    }
+    music.toggle();
   }
 
   function startMusic() {
@@ -170,6 +411,7 @@
       audio: audio,
       tracks: CONFIG.music.tracks,
       store: Core.createMusicStore(storage, CONFIG.music.storageKey),
+      volumeStore: Core.createVolumeStore(storage, CONFIG.music.volumeKey),
       damping: CONFIG.music.damping,
       fadeMs: CONFIG.music.fadeMs,
       forceOff: query.music === "0",
@@ -177,9 +419,14 @@
     });
     // Without GameDetails (browser, demo) the volume counts as 0.5.
     music.setVolume(undefined);
-    $("musicBtn").addEventListener("click", function () { music.toggle(); }, false);
+    $("musicBtn").addEventListener("click", onMusicClick, false);
+    var vol = $("volume");
+    vol.value = String(Math.round(music.gain() * 100));
+    vol.addEventListener("input", function () { music.setGain(Number(vol.value) / 100); }, false);
+    $("trollOut").addEventListener("click", function () { if (trollEscape) trollEscape.choose(); }, false);
     music.start();
     renderMusic();
+    maybeTroll();
   }
 
   function setLanguage(value) {
@@ -220,6 +467,7 @@
     renderFactsLine();
     if (!steamId && Core.isSteamId64(steamid)) {
       steamId = steamid;
+      maybeTroll();
       if (loaded) fetchPlayer();
     }
     layout();
