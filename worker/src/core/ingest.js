@@ -8,6 +8,7 @@ import {
   MAX_SUMMED_MINUTES,
   MAX_STAFF,
   isSteamId,
+  isBotId,
   isPlainObject,
   asList,
 } from "./limits.js";
@@ -76,6 +77,19 @@ const OPTIONAL = [
 ];
 
 /**
+ * Made-up IDs of the addon's test switch never reach the data: dropped after the whole report has been
+ * validated, so such a report is neither rejected nor written (code review C1).
+ */
+function dropBotIds(report) {
+  const real = (e) => !isBotId(e.id);
+  report.players = report.players.filter(real);
+  if (report.staff !== null) report.staff = report.staff.filter(real);
+  if (report.stats !== null) report.stats = report.stats.filter(real);
+  if (report.online !== null) report.online = report.online.filter((id) => !isBotId(id));
+  return report;
+}
+
+/**
  * Validates an ingest body completely before anything is written (all or nothing, B18).
  * -> { ok: true, players, staff, stats, mapMinutes, weapons, online, maps } or { ok: false }.
  * players is [] when missing; every other field is null when it was not reported.
@@ -100,7 +114,7 @@ export function parseIngest(text) {
     report[key] = parse(body[key]);
     if (report[key] === null) return FAIL;
   }
-  return report;
+  return dropBotIds(report);
 }
 
 /** What has to be read before the write plan can be made: only for reported fields. */

@@ -37,6 +37,17 @@ export function isSteamId(value) {
   return typeof value === "string" && STEAM_ID_PATTERN.test(value);
 }
 
+/** The first real Steam account (SteamID64 base). Smaller IDs match the pattern but cannot exist. */
+export const FIRST_ACCOUNT_ID = "76561197960265728";
+
+/**
+ * True for an ID below the first real account: the made-up IDs of the addon's test switch (countBots).
+ * Both sides are 17 digits, so the string comparison is the numeric one.
+ */
+export function isBotId(value) {
+  return isSteamId(value) && value < FIRST_ACCOUNT_ID;
+}
+
 export function isPlainObject(v) {
   return v !== null && typeof v === "object" && !Array.isArray(v);
 }
