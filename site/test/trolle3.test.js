@@ -291,6 +291,35 @@ test("A5: idle() says when the bar moves again, reset() starts over from 0 and t
   assert.strictEqual(bar.tick(1000), p, "an older clock value changes nothing");
 });
 
+test("A2 (found in the browser): every hint fits on one line of the slogan row, so it never reaches the tile border at 1280x720", function () {
+  ["troll_stay", "troll_mute_expired", "troll_mute_spent", "troll_almost", "music_blocked"].forEach(function (key) {
+    ["de", "en"].forEach(function (l) {
+      assert.ok(LANG[l][key].length <= 48, l + " " + key + " has " + LANG[l][key].length + " characters");
+    });
+  });
+});
+
+test("A5 (found in the browser): a reset while the bar waits at 99 percent starts at 0 on the next tick, not at 99 after the gap", function () {
+  // The page does not tick while the bar waits (a timer wakes it), so the first tick after the reset comes much later.
+  var bar = Core.createLoadingBar({ rnd: function () { return 0; }, says: 9 });
+  assert.strictEqual(bar.tick(10000), 99);
+  bar.reset();
+  assert.strictEqual(bar.percent(), 0);
+  assert.strictEqual(bar.tick(14000), 0, "the first tick after a 4 s gap");
+  var p = bar.tick(14500);
+  assert.ok(p > 20 && p < 80, "loads anew from there: " + p);
+  assert.strictEqual(bar.tick(30000), 99);
+  var r = makePlayer({});
+  r.player.start();
+  var troll = Core.createButtonTroll("laden", { player: r.player, timers: r.timers, rnd: lcg(2), t: LANG.de });
+  troll.click();
+  assert.strictEqual(troll.tick(3000), 99);
+  troll.click();
+  r.timers.advance(2000);
+  assert.strictEqual(troll.view().bar, 0);
+  assert.strictEqual(troll.tick(9000), 0, "no jump to 99 after the pause");
+});
+
 test("A5: through the prank the bar shows a saying while it runs backwards, the music keeps playing", function () {
   var r = makePlayer({});
   r.player.start();

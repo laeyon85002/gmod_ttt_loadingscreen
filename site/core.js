@@ -964,6 +964,8 @@ var Core = (function () {
 
     function advance(now) {
       if (seg.kind === "up") {
+        // A run after a reset starts with the first tick that follows (the page does not tick while the bar waits).
+        if (seg.t0 === null) seg.t0 = now;
         var p = loadingPercent(now - seg.t0, seg.from);
         percent = p;
         if (p >= 99) {
@@ -1010,9 +1012,9 @@ var Core = (function () {
         if (seg.kind === "hold") return Math.max(1, seg.until - lastMs);
         return seg.kind === "done" ? -1 : 0;
       },
-      // Back to 0, a new run from the last clock value (the rewinds that are left stay).
+      // Back to 0, a new run from the next tick on (the rewinds that are left stay).
       reset: function () {
-        seg = { kind: "up", t0: lastMs, from: 0 };
+        seg = { kind: "up", t0: null, from: 0 };
         percent = 0;
         say = -1;
       }
