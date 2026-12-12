@@ -17,7 +17,7 @@ return function(ctx)
 			ids[#ids + 1] = id
 		end
 
-		return logic.buildOnline(ids)
+		return logic.buildOnline(ids, ctx.state.allowBots)
 	end
 
 	-- A failed or rejected report is not repeated: the next change or sign of life carries the whole list.

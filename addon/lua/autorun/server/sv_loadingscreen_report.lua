@@ -43,6 +43,9 @@ hook.Add("InitPostEntity", "loadingscreen_report_init", function()
 	ctx.config = ctx.LoadConfig()
 	if not ctx.config then return end
 
+	-- Made-up bot IDs are accepted only while the test switch is on.
+	ctx.state.allowBots = ctx.config.countBots == true
+
 	RunAll(ctx.init, "init")
 
 	timer.Create("loadingscreen_report", REPORT_INTERVAL, 0, function()

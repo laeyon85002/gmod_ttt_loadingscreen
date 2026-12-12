@@ -46,7 +46,7 @@ const FAKE_GMOD = String.raw`
   engine = { TickCount = function() return _tick end }
   weapons = { GetStored = function(c) return _weapons[c] end }
 
-  function pid(i) return "7656119" .. string.format("%010d", i) end
+  function pid(i) return "7656119" .. string.format("%010d", 8000000000 + i) end
   function mkPlayer(id, o)
     o = o or {}
     local p = { team = o.team, weapon = o.weapon, bot = o.bot or false }
@@ -134,7 +134,7 @@ gt("a tick sends the play time first, then the extras with the minutes per map",
   `);
   const bodies = await parsed();
   assert.equal(bodies.length, 2);
-  assert.deepEqual(bodies[0], { players: [{ id: "76561190000000001", minutes: 6 }] });
+  assert.deepEqual(bodies[0], { players: [{ id: "76561198000000001", minutes: 6 }] });
   assert.deepEqual(bodies[1], { mapMinutes: [{ map: "ttt_test", minutes: 6 }] });
   const req = await L.run(`return { _http[1].url, _http[1].headers["Authorization"], _http[1].method }`);
   assert.deepEqual(req, ["https://service.example/v1/ingest", "Bearer secret", "POST"]);
@@ -152,7 +152,7 @@ gt("a rejected play time report drops the minutes, a failed one keeps them", asy
   `);
   let bodies = await parsed();
   assert.equal(bodies.length, 4);
-  assert.deepEqual(bodies[2], { players: [{ id: "76561190000000001", minutes: 3 }] });
+  assert.deepEqual(bodies[2], { players: [{ id: "76561198000000001", minutes: 3 }] });
   assert.deepEqual(bodies[3], { mapMinutes: [{ map: "ttt_test", minutes: 3 }] });
 
   await L.run(`
@@ -269,8 +269,8 @@ gt("online: first report after 120 s even when empty, changes after 15 s, sign o
     tick()
   `);
   const online = (await parsed()).filter((b) => b.online);
-  assert.deepEqual(online[0], { online: ["76561190000000002"] });
-  assert.deepEqual(online[1], { online: ["76561190000000001", "76561190000000002"] });
+  assert.deepEqual(online[0], { online: ["76561198000000002"] });
+  assert.deepEqual(online[1], { online: ["76561198000000001", "76561198000000002"] });
   assert.deepEqual(online[2], online[1]);
   assert.equal(await L.run(`return _timers["loadingscreen_report_online_change"].delay`), 15);
 });
@@ -316,10 +316,28 @@ gt("countBots in config.json lets bots count in counters, distance and online", 
   `);
   const bodies = await parsed();
   const extras = bodies.find((b) => b.stats);
-  assert.equal(extras.stats[0].id, "76561199900000001");
+  assert.equal(extras.stats[0].id, "76561190000000001");
   assert.equal(extras.stats[0].deathsDrown, 1);
   assert.equal(extras.stats[0].firstDeaths, 1);
-  assert.deepEqual(bodies.find((b) => b.online), { online: ["76561199900000001"] });
+  assert.deepEqual(bodies.find((b) => b.online), { online: ["76561190000000001"] });
+});
+
+gt("without countBots, bot IDs in pending.json and pending_stats.json are dropped and never sent (C1)", async ({ L, parsed }) => {
+  await L.run(`
+    local bot = "76561190000000007"
+    _files["loadingscreen/pending.json"] = "PENDING"
+    _json["PENDING"] = { { id = bot, minutes = 5 }, { id = pid(1), minutes = 2 } }
+    _files["loadingscreen/pending_stats.json"] = "PSTATS"
+    _json["PSTATS"] = { stats = { { id = bot, teamkills = 3 }, { id = pid(1), teamkills = 1 } }, maps = {} }
+    startAddon()
+    for _, s in ipairs(_simple) do if s.delay == 5 then s.fn() end end
+    tick()
+  `);
+  const bodies = await parsed();
+  assert.deepEqual(bodies[0], { players: [{ id: "76561198000000001", minutes: 2 }] });
+  const extras = bodies.find((b) => b.stats);
+  assert.deepEqual(extras.stats.map((s) => s.id), ["76561198000000001"]);
+  assert.ok(!JSON.stringify(bodies).includes("76561190000000007"));
 });
 
 gt("shutdown saves minutes and extras, nothing else is sent", async ({ L }) => {
@@ -334,7 +352,7 @@ gt("shutdown saves minutes and extras, nothing else is sent", async ({ L }) => {
     return { #_http, _files["loadingscreen/pending.json"], _files["loadingscreen/pending_stats.json"] }
   `);
   assert.equal(r[0], 0);
-  assert.deepEqual(JSON.parse(r[1]), [{ id: "76561190000000001", minutes: 2 }]);
+  assert.deepEqual(JSON.parse(r[1]), [{ id: "76561198000000001", minutes: 2 }]);
   const saved = JSON.parse(r[2]);
   assert.equal(saved.stats[0].deathsDrown, 1);
   assert.deepEqual(saved.maps, [{ map: "ttt_test", minutes: 2, tries: 0 }]);

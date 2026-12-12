@@ -97,11 +97,14 @@ function M.acceptStep(prev, cur)
 	if type(prev.x) ~= "number" or type(prev.y) ~= "number" or type(prev.z) ~= "number" then return nil end
 	if type(cur.x) ~= "number" or type(cur.y) ~= "number" or type(cur.z) ~= "number" then return nil end
 
-	if math.abs(cur.z - prev.z) > LIMITS.stepHeight then return nil end
-
 	local dx, dy = cur.x - prev.x, cur.y - prev.y
 	local units = math.sqrt(dx * dx + dy * dy)
 	if units > LIMITS.stepUnits then return nil end
+
+	-- Stairs and ramps count: the climb may be as long as the way walked (1:1) or at most 64 units.
+	-- A big jump in height with little way walked is a teleport.
+	local rise = math.abs(cur.z - prev.z)
+	if rise > LIMITS.stepHeight and rise > units then return nil end
 
 	return units * UNIT_METERS
 end
@@ -113,9 +116,24 @@ function M.validSteamId(s)
 	return type(s) == "string" and #s == 17 and string.sub(s, 1, 7) == "7656119" and not string.find(s, "%D")
 end
 
+-- The first real Steam account. Smaller IDs match the pattern but no account has them.
+local FIRST_ACCOUNT_ID = "76561197960265728"
+
+-- True for an ID below the first real account: a made-up bot ID of the test switch.
+function M.isBotId(s)
+	return M.validSteamId(s) and s < FIRST_ACCOUNT_ID
+end
+
+-- May this ID enter the state and a report? Bot IDs only when the state allows bots (countBots);
+-- they never reach the service otherwise, not even from an old pending file (code review C1).
+function M.acceptId(state, id)
+	return M.validSteamId(id) and (state.allowBots == true or not M.isBotId(id))
+end
+
 -- The ID a player counts under, or nil when he does not count. Humans count by their SteamID64.
--- Bots count only in test runs (config.json countBots) and then under a made-up but valid ID
--- built from the entity index (76561199900000000 + index).
+-- Bots count only in test runs (config.json countBots) and then under a made-up ID below the first
+-- real account: 765611900000 and the entity index with five digits. Built by concatenation, no
+-- 32-bit "long" in the way of string.format.
 function M.playerId(steamId64, isBot, index, countBots)
 	if not isBot then
 		if M.validSteamId(steamId64) then return steamId64 end
@@ -123,8 +141,8 @@ function M.playerId(steamId64, isBot, index, countBots)
 		return nil
 	end
 
-	if countBots == true and type(index) == "number" and index >= 1 and index <= 9999 then
-		return "7656119" .. string.format("%010d", 9900000000 + math.floor(index))
+	if countBots == true and type(index) == "number" and index >= 1 and index <= 99999 then
+		return "765611900000" .. string.format("%05d", math.floor(index))
 	end
 
 	return nil
@@ -345,11 +363,11 @@ function M.shrinkList(list, encodedLen, maxBytes)
 end
 
 -- The online list: valid, unique, sorted by ID, at most 64.
-function M.buildOnline(ids)
+function M.buildOnline(ids, allowBots)
 	local seen, out = {}, {}
 
 	for _, id in ipairs(ids) do
-		if M.validSteamId(id) and not seen[id] then
+		if M.validSteamId(id) and (allowBots == true or not M.isBotId(id)) and not seen[id] then
 			seen[id] = true
 			out[#out + 1] = id
 		end
@@ -453,18 +471,19 @@ end
 -- Minutes that go back after a failed report or come from pending.json: the player only.
 -- The minutes per map were booked when they arose (Delta D4).
 function M.putBackMinutes(state, id, n)
-	if not M.validSteamId(id) or not positive(n) then return end
+	if not M.acceptId(state, id) or not positive(n) then return end
 
 	addPending(state, id, n)
 end
 
 -- Minutes that arise now: the player and the map.
 function M.bookNewMinutes(state, id, n, map)
-	if not M.validSteamId(id) or not positive(n) then return end
+	if not M.acceptId(state, id) or not positive(n) then return end
 
 	addPending(state, id, n)
 
-	local key = M.mapKey(map)
+	-- Bots of a test run never count towards the minutes per map.
+	local key = not M.isBotId(id) and M.mapKey(map) or nil
 	if not key then return end
 
 	local entry = state.maps[key] or {
@@ -488,14 +507,14 @@ local function getEntry(state, id)
 end
 
 function M.addCount(state, id, field, n)
-	if not M.validSteamId(id) or not COUNT_SET[field] or not positive(n) then return end
+	if not M.acceptId(state, id) or not COUNT_SET[field] or not positive(n) then return end
 
 	local entry = getEntry(state, id)
 	entry[field] = math.min(entry[field] + math.floor(n), LIMITS.counter)
 end
 
 function M.addDistance(state, id, meters)
-	if not M.validSteamId(id) or not positive(meters) then return end
+	if not M.acceptId(state, id) or not positive(meters) then return end
 
 	local entry = getEntry(state, id)
 	entry.distance = math.min(entry.distance + meters, LIMITS.distance)
@@ -503,7 +522,7 @@ end
 
 function M.addHit(state, id, class, n)
 	if n == nil then n = 1 end
-	if not M.validSteamId(id) or not M.validClass(class) or not positive(n) then return end
+	if not M.acceptId(state, id) or not M.validClass(class) or not positive(n) then return end
 
 	local entry = getEntry(state, id)
 	entry.hits[class] = math.min((entry.hits[class] or 0) + math.floor(n), LIMITS.hits)
@@ -574,7 +593,7 @@ function M.buildExtras(state, sentNames, resolve)
 	local ids = {}
 
 	for id, entry in pairs(state.stats) do
-		if hasContent(entry) then
+		if hasContent(entry) and M.acceptId(state, id) then
 			ids[#ids + 1] = id
 		end
 	end
@@ -773,7 +792,7 @@ function M.putBackExtras(state, part)
 	local dropped = 0
 
 	for id, sent in pairs(part.stats or {}) do
-		if M.validSteamId(id) and mergeStat(state, id, sent, true) then
+		if M.acceptId(state, id) and mergeStat(state, id, sent, true) then
 			dropped = dropped + 1
 		end
 	end
@@ -888,7 +907,7 @@ function M.importExtras(state, parsed)
 
 	if type(parsed.stats) == "table" then
 		for _, row in ipairs(parsed.stats) do
-			if type(row) == "table" and M.validSteamId(row.id) and number(row.tries) < LIMITS.tries then
+			if type(row) == "table" and M.acceptId(state, row.id) and number(row.tries) < LIMITS.tries then
 				local sent = {
 					distance = number(row.distance),
 					tries = math.floor(number(row.tries)),

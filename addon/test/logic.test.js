@@ -18,7 +18,7 @@ function lt(name, fn) {
 
 // Lua helpers shared by the chunks: the i-th valid SteamID64 and a state.
 const P = `
-  local function pid(i) return "7656119" .. string.format("%010d", i) end
+  local function pid(i) return "7656119" .. string.format("%010d", 8000000000 + i) end
   local state = logic.newState()
 `;
 
@@ -147,6 +147,17 @@ lt("acceptStep: not on the ground, too long, too steep", async (L) => {
   assert.equal(await step(at(0, 0, "true"), at(10, -65, "true")), null);
   assert.equal(await step(`nil`, at(10, 0, "true")), null);
   assert.equal(await step(at(0, 0, "true"), `nil`), null);
+});
+
+lt("acceptStep: stairs and ramps count, a steep jump with no way walked does not (C3)", async (L) => {
+  const step = (dx, dz) =>
+    L.run(`return logic.acceptStep({ x = 0, y = 0, z = 0, ground = true }, { x = ${dx}, y = 0, z = ${dz}, ground = true })`);
+  near(await step(200, 150), 200 * 0.01905); // stairs: 150 up over 200 walked
+  near(await step(150, 150), 150 * 0.01905); // 1:1
+  assert.equal(await step(100, 150), null); // steeper than 1:1 and over 64
+  assert.equal(await step(0, 500), null); // vertical teleport
+  assert.equal(await step(200, -150) !== null, true); // downstairs
+  assert.equal(await step(200, 600), null); // a ramp that would be taller than the walked way
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -328,9 +339,65 @@ lt("playerId: humans by SteamID64, bots only with countBots as a made-up valid I
   assert.equal(await id(`"0"`, "false", 3, "true"), null);
   assert.equal(await id(`"90071996842377216"`, "true", 3, "false"), null);
   assert.equal(await id(`nil`, "true", 3, "nil"), null);
-  assert.equal(await id(`"90071996842377216"`, "true", 3, "true"), "76561199900000003");
+  assert.equal(await id(`"90071996842377216"`, "true", 3, "true"), "76561190000000003");
   assert.equal(await id(`"90071996842377216"`, "true", 0, "true"), null);
   assert.equal(await L.run(`return logic.validSteamId(logic.playerId("0", true, 31, true))`), true);
+});
+
+lt("bot IDs lie below the first real account (C1) and need no %010d (C2)", async (L) => {
+  const r = await L.run(`
+    return {
+      top = logic.playerId("0", true, 99999, true), over = logic.playerId("0", true, 100000, true),
+      flags = {
+        logic.isBotId("76561197960265727"), logic.isBotId("76561197960265728"), logic.isBotId("76561198000000001"),
+        logic.isBotId("76561190000000000"), logic.isBotId("nonsense"), logic.isBotId(nil),
+      },
+    }
+  `);
+  assert.deepEqual(r.flags, [true, false, false, true, false, false]);
+  assert.equal(r.top, "76561190000099999");
+  assert.equal(r.over, undefined);
+  // The made-up ID is built by concatenation, so a 32-bit "long" never matters.
+  const source = (await import("node:fs")).readFileSync(new URL("../lua/loadingscreen_report/logic.lua", import.meta.url), "utf8");
+  assert.ok(!source.includes("%010d"));
+});
+
+lt("bot IDs never enter the state or a report unless the state allows bots (C1)", async (L) => {
+  const r = await L.run(`${P}
+    local bot, human = "76561190000000007", pid(1)
+    logic.bookNewMinutes(state, bot, 5, "ttt_a")
+    logic.putBackMinutes(state, bot, 5)
+    logic.addCount(state, bot, "teamkills", 1)
+    logic.addDistance(state, bot, 5)
+    logic.addHit(state, bot, "w", 1)
+    logic.importExtras(state, { stats = { { id = bot, teamkills = 3 } }, maps = {} })
+    state.stats[bot] = { teamkills = 1, firstDeaths = 0, deathsFall = 0, deathsDrown = 0, deathsBlast = 0, deathsCrowbar = 0, distance = 0, hits = {}, tries = 0 }
+    logic.addCount(state, human, "teamkills", 1)
+    local parts = logic.buildExtras(state, {}, nil)
+    local ids = {}
+    for _, item in ipairs(parts[1].payload.stats) do ids[#ids + 1] = item.id end
+    return {
+      pending = state.pending[bot], maps = next(state.maps), sent = ids,
+      online = logic.buildOnline({ bot, human }), accepted = logic.acceptId(state, bot), humanOk = logic.acceptId(state, human),
+    }
+  `);
+  assert.equal(r.pending, undefined);
+  assert.equal(r.maps, undefined);
+  assert.deepEqual(r.sent, ["76561198000000001"]);
+  assert.deepEqual(r.online, ["76561198000000001"]);
+  assert.equal(r.accepted, false);
+  assert.equal(r.humanOk, true);
+});
+
+lt("with allowBots the bot is counted, but never in the minutes per map (C1)", async (L) => {
+  const r = await L.run(`${P}
+    local bot = "76561190000000007"
+    state.allowBots = true
+    logic.bookNewMinutes(state, bot, 5, "ttt_a")
+    logic.addCount(state, bot, "teamkills", 1)
+    return { state.pending[bot], next(state.maps) == nil, state.stats[bot].teamkills, logic.buildOnline({ bot }, true) }
+  `);
+  assert.deepEqual(r, [5, true, 1, ["76561190000000007"]]);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -355,10 +422,10 @@ lt("buildOnline: valid, unique, sorted, at most 64", async (L) => {
     local cut = logic.buildOnline(many)
     return { few, #cut, cut[1], cut[64], #logic.buildOnline({}) }
   `);
-  assert.deepEqual(r[0], ["76561190000000001", "76561190000000002", "76561190000000003"]);
+  assert.deepEqual(r[0], ["76561198000000001", "76561198000000002", "76561198000000003"]);
   assert.equal(r[1], 64);
-  assert.equal(r[2], "76561190000000030");
-  assert.equal(r[3], "76561190000000093");
+  assert.equal(r[2], "76561198000000030");
+  assert.equal(r[3], "76561198000000093");
   assert.equal(r[4], 0);
 });
 
@@ -505,7 +572,7 @@ lt("buildExtras: the payload of one player", async (L) => {
   assert.deepEqual(r[0], {
     stats: [
       {
-        id: "76561190000000001", firstDeaths: 1, deathsFall: 0, deathsDrown: 0, deathsBlast: 2,
+        id: "76561198000000001", firstDeaths: 1, deathsFall: 0, deathsDrown: 0, deathsBlast: 2,
         deathsCrowbar: 0, teamkills: 0, distanceM: 812, weaponHits: [{ class: "weapon_ttt_m16", hits: 14 }],
       },
     ],
@@ -740,7 +807,7 @@ lt("exportExtras and importExtras: values in flight are kept, tries survive", as
     local e1, e2 = fresh.stats[pid(1)], fresh.stats[pid(2)]
     return { saved.stats[1].id, e1.teamkills, e1.hits.w1, e1.tries, e2.firstDeaths, e2.tries, fresh.maps.ttt_a.minutes, fresh.maps.ttt_a.tries }
   `);
-  assert.deepEqual(r, ["76561190000000001", 2, 3, 1, 1, 0, 4, 1]);
+  assert.deepEqual(r, ["76561198000000001", 2, 3, 1, 1, 0, 4, 1]);
 });
 
 lt("exportExtras: nothing to save gives empty lists", async (L) => {

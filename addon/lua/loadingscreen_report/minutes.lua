@@ -75,7 +75,7 @@ return function(ctx)
 		end
 
 		for id, minutes in pairs(state.pending) do
-			if minutes > 0 then
+			if minutes > 0 and logic.acceptId(state, id) then
 				chunk[#chunk + 1] = {
 					id = id,
 					minutes = math.min(minutes, logic.LIMITS.playerBuffer)
