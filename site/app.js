@@ -525,14 +525,6 @@
     paintBar(p);
   }
 
-  // Puts the dialog left of the server tile, top edges aligned, with the gap between the cards.
-  function placeDialog(box) {
-    var r = $("brandCard").getBoundingClientRect();
-    var gap = window.innerHeight * 0.016;
-    box.style.top = r.top + "px";
-    box.style.right = (window.innerWidth - r.left + gap) + "px";
-  }
-
   // Draws what the button prank shows: dialog, loading bar and the note in the slogan line.
   function renderView(v) {
     var box = $("trollDlg");
@@ -543,7 +535,6 @@
     else if (v.dialog && v.dialog.type === "captcha") buildCaptcha(box, v.dialog);
     else if (v.bar >= 0) buildBar(box, v.bar);
     show("trollDlg", box.firstChild !== null);
-    placeDialog(box);
     if (v.bar >= 0 && v.bar < 99) runBar();
     else if (v.bar < 0) stopBar();
     var note = $("trollNote");

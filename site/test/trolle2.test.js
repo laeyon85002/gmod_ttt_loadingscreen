@@ -645,6 +645,8 @@ test("Leon 2026-12-12: the prank dialog sits left of the server tile, outside th
   var script = htmlSrc.indexOf("<script");
   assert.ok(dlg > side && dlg < script, "dialog markup after the side column");
   assert.ok(/\n<div class="trolldlg hide" id="trollDlg"/.test(htmlSrc), "top level in body, so the clipping side column cannot cut it");
-  assert.ok(/\.trolldlg \{[^}]*position: fixed/.test(cssSrc));
-  assert.ok(/function placeDialog[\s\S]{0,200}brandCard[\s\S]{0,200}innerWidth - r\.left/.test(appSrc));
+  // Anchored in CSS to the side column, so it stays flush when the window size changes while it is open.
+  assert.ok(/\.side \{[^}]*right: 3vw; top: 4vh;[^}]*width: 25vw; min-width: 290px;/.test(cssSrc), "side column as the dialog expects it");
+  assert.ok(/\.trolldlg \{ position: fixed; top: 4vh; right: calc\(3vw \+ max\(25vw, 290px\) \+ 1\.6vh\);/.test(cssSrc));
+  assert.ok(!/placeDialog/.test(appSrc), "no placement frozen at open time");
 });
