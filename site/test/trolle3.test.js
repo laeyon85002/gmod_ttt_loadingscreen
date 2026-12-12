@@ -399,6 +399,215 @@ test("A5: the second field follows a language change and the bar keeps its place
   assert.strictEqual(troll.view().second, LANG.en.troll_impatient[idx].then);
 });
 
+// ---------------------------------------------------------------- A6 four new slider pranks
+
+test("A6: seven slider pranks, the reverse one is gone and becomes the normal case like any unknown name", function () {
+  assert.deepStrictEqual(Core.SLIDER_TROLLS.slice().sort(), ["gummi", "kaugummi", "linkslauter", "rutsch", "schuechtern", "wuerfel", "zitter"]);
+  assert.deepStrictEqual(Core.SLIDER_TROLLS.slice(0, 3), ["rutsch", "wuerfel", "gummi"], "order of the spec");
+  assert.strictEqual(Core.createReverse, undefined);
+  ["umgekehrt", "flucht,umgekehrt", "umgekehrt,flucht"].forEach(function (v) {
+    var p = Core.funPlan({ steamid: "76561198000000002", steamIds: [], troll: v, rnd: function () { return 0; } });
+    assert.strictEqual(p.troll, false, v);
+    assert.ok(Core.NORMAL_SLIDERS.indexOf(p.slider) >= 0);
+  });
+  ["linkslauter", "kaugummi", "zitter", "schuechtern"].forEach(function (k) {
+    var one = Core.funPlan({ steamid: "", steamIds: [], troll: k, rnd: function () { return 0; } });
+    assert.deepStrictEqual([one.troll, one.slider], [true, k], k);
+    var pair = Core.funPlan({ steamid: "", steamIds: [], troll: "flucht," + k, rnd: function () { return 0.5; } });
+    assert.deepStrictEqual([pair.troll, pair.button, pair.slider], [true, "flucht", k], k);
+  });
+  var seen = {};
+  for (var i = 0; i <= 20; i++) seen[Core.funPlan({ steamid: "", steamIds: [], troll: "1", rnd: function () { return i / 20; } }).slider] = true;
+  assert.strictEqual(Object.keys(seen).length, 7, "every one of the seven can be rolled");
+  assert.ok(!/umgekehrt|createReverse|arrow|troll_reverse/.test(appSrc), "no trace in app.js");
+  assert.ok(!/\.rev\b|\.arrow\b/.test(cssSrc), "no trace in the CSS");
+  assert.strictEqual(LANG.de.troll_reverse, undefined);
+  assert.strictEqual(LANG.en.troll_reverse, undefined);
+});
+
+test("A6 left louder: 200 percent at the far left, minGain at the far right, the effective volume never above 1", function () {
+  assert.strictEqual(Core.leftLouderGain(0, FLOOR), 2);
+  assert.strictEqual(Core.leftLouderGain(1, FLOOR), FLOOR);
+  var last = 3;
+  for (var pos = 0; pos <= 1.0001; pos += 0.01) {
+    var g = Core.leftLouderGain(pos, FLOOR);
+    assert.ok(g <= last + 1e-12, "louder to the left: " + pos);
+    assert.ok(g >= FLOOR - 1e-12 && g <= 2 + 1e-12);
+    last = g;
+    assert.ok(Math.abs(Core.leftLouderPos(g, FLOOR) - Math.min(pos, 1)) < 1e-9, "inverse at " + pos);
+  }
+  assert.strictEqual(Core.leftLouderGain(-4, FLOOR), 2, "outside the bar: clamped");
+  assert.strictEqual(Core.leftLouderGain(9, FLOOR), FLOOR);
+  assert.strictEqual(Core.leftLouderPos(5, FLOOR), 0);
+  assert.strictEqual(Core.leftLouderPos(0, FLOOR), 1);
+  assert.strictEqual(Core.percentText(1.8), "180 %");
+  assert.strictEqual(Core.percentText(2), "200 %");
+  assert.strictEqual(Core.percentText(FLOOR), "40 %");
+  // The player: with the boost a gain of 2 counts, the audio volume stays within 0..1 even at the loudest damping.
+  [0.3, 1].forEach(function (damping) {
+    var r = makePlayer({}, null, damping);
+    r.player.start();
+    r.player.setReadOnly(true);
+    r.player.setFloor(FLOOR);
+    r.player.setGainMax(2);
+    r.timers.advance(1000);
+    for (var p2 = 0; p2 <= 1.0001; p2 += 0.05) {
+      r.player.setGain(Core.leftLouderGain(p2, FLOOR), true);
+      assert.ok(r.audio.volume <= 1 && r.audio.volume >= 0, "volume " + r.audio.volume);
+    }
+    r.player.setGain(2, true);
+    assert.strictEqual(r.player.gain(), 2);
+    assert.ok(Math.abs(r.audio.volume - Math.min(1, damping * 2)) < 1e-9, "200 percent of " + damping + ": " + r.audio.volume);
+    r.player.setGain(FLOOR, true);
+    assert.ok(Math.abs(r.audio.volume - damping * FLOOR) < 1e-9);
+    r.player.setGain(0, true);
+    assert.ok(Math.abs(r.audio.volume - damping * FLOOR) < 1e-9, "never below the floor");
+  });
+  var normal = makePlayer({});
+  normal.player.start();
+  normal.player.setGain(2);
+  assert.strictEqual(normal.player.gain(), 1, "without the boost a normal player stays at 1");
+});
+
+test("A6 chewing gum: a tenth of the mouse movement, the pull back goes to the value before and not below minGain", function () {
+  var gum = Core.createGum({ min: FLOOR });
+  assert.strictEqual(gum.grab(0.8), 0.8);
+  assert.ok(Math.abs(gum.move(0.5) - 0.85) < 1e-12, "half a bar width of mouse is a twentieth of volume");
+  assert.ok(Math.abs(gum.move(-1) - 0.7) < 1e-12);
+  assert.strictEqual(gum.move(100), 1, "clamped");
+  assert.strictEqual(gum.move(-100), 0);
+  gum.move(-1);
+  var target = gum.release();
+  assert.strictEqual(target, 0.8, "back to the value before the drag");
+  var v = gum.value();
+  var last = v;
+  var t = 0;
+  while (!gum.done() && t < 60) {
+    v = gum.step(0.016);
+    t += 0.016;
+    assert.ok(v >= last - 1e-12 && v <= 0.8 + 1e-12, "slowly up, never past the target: " + v);
+    last = v;
+  }
+  assert.strictEqual(v, 0.8);
+  assert.ok(t > 0.5, "slow, " + t + " s");
+  // Before the drag below minGain: the pull back ends at minGain.
+  var low = Core.createGum({ min: FLOOR });
+  low.grab(0.1);
+  low.move(2);
+  assert.strictEqual(low.release(), FLOOR);
+  var w = low.value();
+  for (var i = 0; i < 4000; i++) w = low.step(0.016);
+  assert.strictEqual(w, FLOOR);
+  assert.ok(w >= FLOOR);
+  assert.strictEqual(Core.createGum({ min: FLOOR }).step(1), 0, "nothing to do before the first grab");
+});
+
+test("A6 the generalised glide never passes its target from either side", function () {
+  [[0, 0.7], [1, 0.7], [0.3, 0.3], [0.9, 0.2]].forEach(function (c) {
+    var v = c[0];
+    for (var i = 0; i < 2000; i++) {
+      var n = Core.approach(v, c[1], 0.016, 0.1);
+      if (c[0] < c[1]) assert.ok(n >= v - 1e-12 && n <= c[1] + 1e-12);
+      else assert.ok(n <= v + 1e-12 && n >= c[1] - 1e-12);
+      v = n;
+    }
+    assert.strictEqual(v, c[1]);
+  });
+  assert.strictEqual(Core.approach(0.2, 0.9, 0, 0.1), 0.2, "no time, no move");
+  assert.strictEqual(Core.slideStep(0.2, 0.016, 0.1), Core.approach(0.2, 0.5, 0.016, 0.1), "the slide slider is the same function");
+});
+
+test("A6 jitter: the knob always shakes by a few percent and is never below minGain", function () {
+  [0, 0.001, 0.4, 0.5, 0.97, 1].forEach(function (base) {
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (r) {
+      var v = Core.jitterValue(base, function () { return r; }, FLOOR, 0.05);
+      assert.ok(v >= FLOOR - 1e-12 && v <= 1 + 1e-12, "base " + base + " rnd " + r + ": " + v);
+      assert.ok(Math.abs(v - Math.max(FLOOR, Math.min(1, base))) <= 0.05 + 1e-12 || v === FLOOR || v === 1, "close to the base");
+    });
+  });
+  var rnd = lcg(21);
+  var moved = false;
+  for (var i = 0; i < 5000; i++) {
+    var b = rnd();
+    var v2 = Core.jitterValue(b, rnd, FLOOR, 0.05);
+    assert.ok(v2 >= FLOOR - 1e-12 && v2 <= 1);
+    if (Math.abs(v2 - Math.max(b, FLOOR)) > 0.01) moved = true;
+  }
+  assert.ok(moved, "it really shakes");
+});
+
+test("A6 jitter: the loop works only while the page is visible, in steps, with no work when hidden", function () {
+  var j = Core.createJitter({ rnd: lcg(4), min: FLOOR, amp: 0.05, intervalMs: 60 });
+  j.setBase(0.5);
+  assert.strictEqual(j.step(0.01, false), null, "not due yet");
+  var v = j.step(0.06, false);
+  assert.ok(typeof v === "number" && v >= FLOOR && v <= 1);
+  // Hidden: nothing is computed and no time piles up.
+  for (var i = 0; i < 100; i++) assert.strictEqual(j.step(1, true), null);
+  assert.strictEqual(j.step(0.01, false), null, "the hidden time did not count");
+  var seen = 0;
+  for (var k = 0; k < 500; k++) {
+    var s = j.step(0.016, false);
+    if (s !== null) {
+      seen++;
+      assert.ok(s >= FLOOR - 1e-12 && s <= 1 + 1e-12);
+    }
+  }
+  assert.ok(seen > 100 && seen < 200, "about one value per 60 ms: " + seen);
+  j.setBase(0);
+  for (var m = 0; m < 200; m++) {
+    var z = j.step(0.07, false);
+    assert.ok(z === null || z >= FLOOR - 1e-12, "a base of 0 still gives at least minGain");
+  }
+  assert.ok(/document\.hidden/.test(appSrc) && /visibilitychange/.test(appSrc), "app.js asks for the visibility and listens for the change");
+  var section = appSrc.slice(appSrc.indexOf("function buildJitter"), appSrc.indexOf("function buildShy"));
+  assert.ok(/requestAnimationFrame/.test(section) && !/setInterval/.test(section) && !/setTimeout/.test(section), "rAF only");
+});
+
+test("A6 shy knob: only grabbable at the far right, it slips away from the mouse everywhere else", function () {
+  var near = 0.15;
+  assert.strictEqual(Core.shyGrabbable(1), true);
+  [0, 0.5, 0.99, 0.9999].forEach(function (p) { assert.strictEqual(Core.shyGrabbable(p), false, String(p)); });
+  assert.strictEqual(Core.shyMove(1, 0.95, near), 1, "at the right end it stays");
+  assert.strictEqual(Core.shyMove(1, 1.05, near), 1);
+  assert.strictEqual(Core.shyMove(0.5, 0.9, near), 0.5, "a far mouse changes nothing");
+  assert.strictEqual(Core.shyMove(0.5, 0.2, near), 0.5);
+  for (var p = 0; p < 1; p += 0.01) {
+    for (var m = -0.3; m <= 1.3; m += 0.01) {
+      var n = Core.shyMove(p, m, near);
+      assert.ok(n >= 0 && n <= 1, "inside the bar");
+      // After the move the mouse is not on the knob any more, except at the right end where the knob has nowhere to go.
+      assert.ok(n === 1 || Math.abs(m - n) >= near - 1e-9 || n === p, "not reachable at " + JSON.stringify([p, m, n]));
+      if (m > p && Math.abs(m - p) < near) assert.ok(n < 1, "coming from the right it never ends at the grabbable spot");
+      if (m <= p && Math.abs(m - p) < near) assert.ok(n >= p - 1e-12, "coming from the left it is pushed to the right");
+    }
+  }
+  // Chased from the left it ends at the right end and can be held there.
+  var pos = 0.3;
+  for (var mx = 0; mx <= 1; mx += 0.02) pos = Core.shyMove(pos, mx, near);
+  assert.strictEqual(pos, 1);
+  assert.strictEqual(Core.shyGrabbable(pos), true);
+});
+
+test("A6 wiring: the page builds the four new sliders, only a grabbable shy knob can be held, the boost is only for left louder", function () {
+  ["linkslauter", "kaugummi", "zitter", "schuechtern"].forEach(function (k) {
+    assert.ok(new RegExp('kind === "' + k + '"').test(appSrc), k + " is built");
+  });
+  assert.ok(/Core\.createGum\(/.test(appSrc) && /Core\.createJitter\(/.test(appSrc) && /Core\.shyMove\(/.test(appSrc) && /Core\.leftLouderGain\(/.test(appSrc));
+  assert.ok(/Core\.shyGrabbable\(/.test(appSrc), "the shy knob is only held at the right end");
+  assert.strictEqual((appSrc.match(/setGainMax\(/g) || []).length, 1, "the boost is set in one place");
+  assert.ok(/Core\.percentText\(/.test(appSrc), "the left louder slider shows the percent");
+  ["troll_leftlouder", "troll_gum", "troll_jitter", "troll_shy"].forEach(function (key) {
+    ["de", "en"].forEach(function (l) {
+      var s = LANG[l][key];
+      assert.ok(typeof s === "string" && /[.!?]$/.test(s), l + " " + key);
+    });
+    assert.ok(appSrc.indexOf(key) >= 0, key + " is used");
+  });
+  assert.ok(!/accent-color/.test(cssSrc));
+  assert.ok(/\.troll \.tbar/.test(cssSrc), "bar and ball are shared with the throw slider");
+});
+
 test("A5: the page draws the second field below the bar and runs the bar by rAF only while it moves", function () {
   var fn = appSrc.slice(appSrc.indexOf("function barFrame"), appSrc.indexOf("function buildConfirm"));
   assert.ok(/button\.barIdle\(\)/.test(fn) && /requestAnimationFrame/.test(fn) && /setTimeout/.test(fn), "waits with a timer, not with a loop");

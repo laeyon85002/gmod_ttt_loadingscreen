@@ -122,9 +122,9 @@ test("A1: listed players always get a button prank and a slider prank", function
   assert.strictEqual(Object.keys(sliders).length, Core.SLIDER_TROLLS.length);
 });
 
-test("A1: the kinds are the six button pranks and the four slider pranks", function () {
+test("A1: the kinds are the six button pranks and the seven slider pranks (spec 007)", function () {
   assert.deepStrictEqual(Core.BUTTON_TROLLS.slice().sort(), ["ablauf", "bestaetigung", "captcha", "falsch", "flucht", "laden"]);
-  assert.deepStrictEqual(Core.SLIDER_TROLLS.slice().sort(), ["gummi", "rutsch", "umgekehrt", "wuerfel"]);
+  assert.deepStrictEqual(Core.SLIDER_TROLLS.slice().sort(), ["gummi", "kaugummi", "linkslauter", "rutsch", "schuechtern", "wuerfel", "zitter"]);
   assert.deepStrictEqual(Core.NORMAL_SLIDERS.slice().sort(), ["binaer", "regler", "wurf"]);
 });
 
@@ -158,8 +158,8 @@ test("A1: ?troll=<button>,<slider> forces a pairing, a single known name forces 
   assert.strictEqual(b.troll, true);
   assert.strictEqual(b.button, "captcha");
   assert.ok(Core.SLIDER_TROLLS.indexOf(b.slider) >= 0);
-  var s = Core.funPlan({ steamid: "", steamIds: LIST, troll: "umgekehrt", rnd: function () { return 0; } });
-  assert.strictEqual(s.slider, "umgekehrt");
+  var s = Core.funPlan({ steamid: "", steamIds: LIST, troll: "kaugummi", rnd: function () { return 0; } });
+  assert.strictEqual(s.slider, "kaugummi");
   assert.ok(Core.BUTTON_TROLLS.indexOf(s.button) >= 0);
 });
 
@@ -419,24 +419,6 @@ test("A3 loading mute: the click shows the bar, a click on the bar says almost t
   assert.strictEqual(rig.audio.volume, v0);
   troll.click();
   assert.strictEqual(troll.view().bar, 99, "a second click does not restart the bar");
-});
-
-test("A3 reverse slider: the direction flips after each release, the arrow lies", function () {
-  var r = Core.createReverse();
-  assert.strictEqual(r.gain(0.2), 0.8, "pushing to the left makes it louder");
-  assert.strictEqual(r.gain(1), 0);
-  var arrow = r.arrow();
-  assert.ok(arrow === "left" || arrow === "right");
-  var trueDir = r.inverted() ? "left" : "right";
-  assert.notStrictEqual(arrow, trueDir, "the arrow shows the wrong direction");
-  r.release();
-  assert.strictEqual(r.gain(0.2), 0.2);
-  assert.notStrictEqual(r.arrow(), r.inverted() ? "left" : "right");
-  assert.notStrictEqual(r.arrow(), arrow, "the arrow flips with it");
-  r.release();
-  assert.strictEqual(r.gain(0.2), 0.8);
-  assert.strictEqual(r.gain(-3), 1);
-  assert.strictEqual(r.gain(9), 0);
 });
 
 test("A3 rubber band: ends at 1, always within 0..1 (no swinging since spec 007, see trolle3.test.js)", function () {

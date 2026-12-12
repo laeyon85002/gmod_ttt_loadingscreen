@@ -566,7 +566,7 @@ var Core = (function () {
 
   var NORMAL_SLIDERS = ["regler", "binaer", "wurf"];
   var BUTTON_TROLLS = ["flucht", "bestaetigung", "ablauf", "laden", "captcha", "falsch"];
-  var SLIDER_TROLLS = ["rutsch", "wuerfel", "umgekehrt", "gummi"];
+  var SLIDER_TROLLS = ["rutsch", "wuerfel", "gummi", "linkslauter", "kaugummi", "zitter", "schuechtern"];
   var TROLL_BITS = 7;
   var THROW_G = 4;
   var THROW_K = 4;
@@ -628,11 +628,7 @@ var Core = (function () {
 
   // Slide toward the middle: speed in value per second, never past 0.5.
   function slideStep(value, dt, speed) {
-    if (!(dt > 0)) return value;
-    var d = 0.5 - value;
-    var step = speed * dt;
-    if (Math.abs(d) <= step) return 0.5;
-    return value + (d > 0 ? step : -step);
+    return approach(value, 0.5, dt, speed);
   }
 
   // Seven boxes (most significant first) as a binary number 0..127, mapped to 0..1.
@@ -673,25 +669,133 @@ var Core = (function () {
     return f + (1 - f) * (1 - rest * rest * rest);
   }
 
-  // The reverse slider: pushing to the left makes it louder, every release flips the direction, the arrow lies.
-  function createReverse() {
-    var inverted = true;
+  // ---------------------------------------------------------------- the four slider pranks of spec 007
+
+  // Left louder: the position (0 far left .. 1 far right) maps to 200 percent of the normal volume down to minGain, always
+  // the same way round. The effective volume stays capped at 1 by the player.
+  var LEFT_LOUDER_MAX = 2;
+  function leftLouderGain(pos, minGain) {
+    var lo = typeof minGain === "number" && isFinite(minGain) ? clamp01(minGain) : 0;
+    var p = clamp01(pos);
+    if (p >= 1) return lo;
+    return LEFT_LOUDER_MAX - p * (LEFT_LOUDER_MAX - lo);
+  }
+
+  function leftLouderPos(gain, minGain) {
+    var lo = typeof minGain === "number" && isFinite(minGain) ? clamp01(minGain) : 0;
+    var g = typeof gain === "number" && isFinite(gain) ? gain : 1;
+    if (LEFT_LOUDER_MAX - lo <= 0) return 0;
+    return clamp01((LEFT_LOUDER_MAX - g) / (LEFT_LOUDER_MAX - lo));
+  }
+
+  // The shown value: 1.8 -> "180 %".
+  function percentText(gain) {
+    return Math.round((typeof gain === "number" && isFinite(gain) ? gain : 0) * 100) + " %";
+  }
+
+  // Moves value toward target by speed per second and stops exactly at it: no overshoot from either side.
+  function approach(value, target, dt, speed) {
+    if (!(dt > 0)) return value;
+    var d = target - value;
+    var step = speed * dt;
+    if (Math.abs(d) <= step) return target;
+    return value + (d > 0 ? step : -step);
+  }
+
+  // Chewing gum: the knob follows the mouse with a tenth of the movement; after the release it is drawn back slowly to
+  // the value before the drag, but at least to min. move(dx): dx = mouse movement since the grab in bar widths.
+  var GUM_FACTOR = 0.1;
+  var GUM_SPEED = 0.1;
+  function createGum(o) {
+    var min = o && typeof o.min === "number" && isFinite(o.min) ? clamp01(o.min) : 0;
+    var factor = o && typeof o.factor === "number" ? o.factor : GUM_FACTOR;
+    var speed = o && typeof o.speed === "number" ? o.speed : GUM_SPEED;
+    var value = 0;
+    var before = 0;
+    var anchor = 0;
+    var target = 0;
+    var held = false;
     return {
-      gain: function (pos) {
-        var p = clamp01(pos);
-        return inverted ? 1 - p : p;
+      // Grabbed again while it is still being drawn back: the value to return to stays the one from before the first grab.
+      grab: function (v) {
+        var returning = !held && value !== target;
+        held = true;
+        anchor = clamp01(v);
+        if (!returning) before = anchor;
+        value = anchor;
+        target = before;
+        return value;
+      },
+      move: function (dx) {
+        if (!held) return value;
+        value = clamp01(anchor + dx * factor);
+        return value;
       },
       release: function () {
-        inverted = !inverted;
+        held = false;
+        target = Math.max(before, min);
+        return target;
       },
-      inverted: function () {
-        return inverted;
+      step: function (dt) {
+        if (held) return value;
+        value = approach(value, target, dt, speed);
+        return value;
       },
-      // The louder direction is "left" while inverted; the arrow shows the other one.
-      arrow: function () {
-        return inverted ? "right" : "left";
+      value: function () {
+        return value;
+      },
+      done: function () {
+        return !held && value === target;
       }
     };
+  }
+
+  // The shaking knob: the base value plus or minus amp, never below min and never above 1.
+  function jitterValue(base, rnd, min, amp) {
+    var lo = typeof min === "number" && isFinite(min) ? clamp01(min) : 0;
+    var a = typeof amp === "number" ? amp : 0.05;
+    var b = typeof base === "number" && isFinite(base) ? clamp01(base) : 1;
+    var v = b + (clamp01(rnd()) * 2 - 1) * a;
+    return Math.min(1, Math.max(lo, v));
+  }
+
+  // The jitter clock: step(dt seconds, hidden) gives a new value about every intervalMs, null in between. While the page is
+  // hidden it computes nothing and collects no time (the page does not even ask for a frame).
+  function createJitter(o) {
+    var rnd = (o && o.rnd) || Math.random;
+    var interval = (o && typeof o.intervalMs === "number" ? o.intervalMs : 60) / 1000;
+    var min = o && typeof o.min === "number" ? o.min : 0;
+    var amp = o && typeof o.amp === "number" ? o.amp : 0.05;
+    var base = 1;
+    var acc = 0;
+    return {
+      setBase: function (b) {
+        base = typeof b === "number" && isFinite(b) ? clamp01(b) : 1;
+      },
+      step: function (dt, hidden) {
+        if (hidden || !(dt > 0)) return null;
+        acc += dt;
+        if (acc < interval) return null;
+        acc = acc % interval;
+        return jitterValue(base, rnd, min, amp);
+      }
+    };
+  }
+
+  // The shy knob (positions 0..1 along the bar, mouse in the same units, near in bar widths): it slips away from the mouse
+  // and can only be held at the far right. Coming from the left it is pushed to the right until it sits in the corner at 1.
+  // Coming from the right it runs left; at the left wall it ducks under the mouse and appears right of it, never at 1.
+  function shyMove(pos, mouse, near) {
+    if (pos >= 1) return 1;
+    if (Math.abs(mouse - pos) >= near) return pos;
+    if (mouse <= pos) return clamp01(mouse + near);
+    var left = mouse - near;
+    if (left > 0.001) return left;
+    return Math.min(0.95, mouse + near);
+  }
+
+  function shyGrabbable(pos) {
+    return pos >= 1;
   }
 
   // ---------------------------------------------------------------- screen flee (spec 006, from the tile flee of spec 004)
@@ -1112,9 +1216,11 @@ var Core = (function () {
     var readOnly = false;
     var level = base * gain;
     var fadeId = null;
+    // The largest slider value (standard 1; the left-louder prank raises it to 2). The audio volume stays capped at 1.
+    var gainMax = 1;
 
     function recalc() {
-      level = muted ? 0 : base * Math.max(gain, floor);
+      level = muted ? 0 : clamp01(base * Math.max(gain, floor));
     }
 
     function applyLevel() {
@@ -1276,9 +1382,16 @@ var Core = (function () {
       // The slider value; noSave keeps it out of the storage (for animations that save at the end).
       setGain: function (g, noSave) {
         var n = typeof g === "number" || typeof g === "string" ? Number(g) : NaN;
-        gain = isFinite(n) ? clamp01(n) : 1;
+        gain = isFinite(n) ? Math.min(Math.max(n, 0), gainMax) : 1;
         recalc();
-        if (vstore && !noSave && !readOnly) vstore.set(gain);
+        if (vstore && !noSave && !readOnly) vstore.set(clamp01(gain));
+        applyLevel();
+      },
+      // Allows slider values above 1 (up to max, at most 2): the effective volume is still capped at 1.
+      setGainMax: function (m) {
+        gainMax = typeof m === "number" && isFinite(m) ? Math.min(Math.max(m, 1), 2) : 1;
+        gain = Math.min(gain, gainMax);
+        recalc();
         applyLevel();
       },
       gain: function () {
@@ -1420,7 +1533,15 @@ var Core = (function () {
     funPlan: funPlan,
     louder: louder,
     rubberBand: rubberBand,
-    createReverse: createReverse,
+    leftLouderGain: leftLouderGain,
+    leftLouderPos: leftLouderPos,
+    percentText: percentText,
+    approach: approach,
+    createGum: createGum,
+    jitterValue: jitterValue,
+    createJitter: createJitter,
+    shyMove: shyMove,
+    shyGrabbable: shyGrabbable,
     rectDistance: rectDistance,
     fleeTarget: fleeTarget,
     createConfirm: createConfirm,

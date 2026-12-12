@@ -180,7 +180,7 @@
 
   // ---------------------------------------------------------------- volume slider and pranks (specs 004 and 006)
 
-  var TROLL_TEXT = { wurf: "troll_throw", rutsch: "troll_slide", binaer: "troll_binary", wuerfel: "troll_dice", umgekehrt: "troll_reverse", gummi: "troll_rubber" };
+  var TROLL_TEXT = { wurf: "troll_throw", rutsch: "troll_slide", binaer: "troll_binary", wuerfel: "troll_dice", gummi: "troll_rubber", linkslauter: "troll_leftlouder", kaugummi: "troll_gum", zitter: "troll_jitter", schuechtern: "troll_shy" };
   var funSlider = "";
   var trollOn = false;
   var planApplied = false;
@@ -342,30 +342,136 @@
     }, false);
   }
 
-  // Reverse slider: sliding down makes it louder, every release flips the direction, the little arrow lies.
-  function buildReverse(box) {
-    var wrap = el("div", "rev");
+  // Left louder: pushing to the left makes it louder (200 percent at the far left, minGain at the far right), the display shows the percent.
+  // Prankees only (nothing is saved), so the boost above 1 is allowed here and nowhere else.
+  function buildLeftLouder(box) {
+    var wrap = el("div", "ll");
     var input = sliderInput(wrap);
-    var arrow = el("span", "arrow");
-    wrap.appendChild(arrow);
+    var out = el("span", "out");
+    wrap.appendChild(out);
     box.appendChild(wrap);
-    var rev = Core.createReverse();
-    function showArrow() {
-      arrow.textContent = rev.arrow() === "left" ? "←" : "→";
-    }
-    // The slider position that gives the current volume in the current direction.
-    function position() {
-      return Math.round((rev.inverted() ? 1 - music.gain() : music.gain()) * 100);
-    }
-    input.value = String(position());
-    showArrow();
+    var min = CONFIG.troll.minGain;
+    music.setGainMax(2);
+    input.value = String(Math.round(Core.leftLouderPos(music.gain(), min) * 100));
+    out.textContent = Core.percentText(music.gain());
     input.addEventListener("input", function () {
-      setGain(rev.gain(Number(input.value) / 100));
+      var g = Core.leftLouderGain(Number(input.value) / 100, min);
+      out.textContent = Core.percentText(g);
+      setGain(g, true);
     }, false);
-    input.addEventListener("change", function () {
-      rev.release();
-      input.value = String(position());
-      showArrow();
+  }
+
+  function ballPlace(ball, v) {
+    ball.style.left = (v * 100) + "%";
+  }
+
+  // Chewing gum: the knob follows the mouse with a tenth of the movement; after the release it is drawn back slowly.
+  function buildGum(box) {
+    var bar = el("div", "tbar");
+    var ball = el("div", "tball");
+    box.appendChild(bar);
+    box.appendChild(ball);
+    var gum = Core.createGum({ min: CONFIG.troll.minGain });
+    var drag = null;
+    ballPlace(ball, music.gain());
+    ball.addEventListener("mousedown", function (e) {
+      if (stopAnimation) stopAnimation();
+      gum.grab(music.gain());
+      drag = { sx: e.clientX, w: bar.getBoundingClientRect().width || 1 };
+      e.preventDefault();
+    }, false);
+    document.addEventListener("mousemove", function (e) {
+      if (!drag) return;
+      var v = gum.move((e.clientX - drag.sx) / drag.w);
+      ballPlace(ball, v);
+      setGain(v, true);
+    }, false);
+    document.addEventListener("mouseup", function () {
+      if (!drag) return;
+      drag = null;
+      gum.release();
+      animate(function (dt) {
+        var v = gum.step(dt);
+        ballPlace(ball, v);
+        setGain(v, true);
+        return !gum.done();
+      });
+    }, false);
+  }
+
+  // Jitter: the knob shakes by a few percent all the time, never below minGain. One requestAnimationFrame loop, only while the page is visible.
+  function buildJitter(box) {
+    var input = sliderInput(box);
+    var jitter = Core.createJitter({ rnd: Math.random, min: CONFIG.troll.minGain, amp: 0.05, intervalMs: 60 });
+    var base = music.gain();
+    jitter.setBase(base);
+    input.value = String(Math.round(base * 100));
+    input.addEventListener("input", function () {
+      base = Number(input.value) / 100;
+      jitter.setBase(base);
+    }, false);
+    var id = 0;
+    var last = 0;
+    function frame(now) {
+      id = 0;
+      if (document.hidden) return;
+      var dt = last ? Math.min((now - last) / 1000, 0.25) : 0;
+      last = now;
+      var v = jitter.step(dt, false);
+      if (v !== null) {
+        input.value = String(Math.round(v * 100));
+        setGain(v, true);
+      }
+      id = window.requestAnimationFrame(frame);
+    }
+    function start() {
+      if (id || document.hidden) return;
+      last = 0;
+      id = window.requestAnimationFrame(frame);
+    }
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        if (id) window.cancelAnimationFrame(id);
+        id = 0;
+      } else start();
+    }, false);
+    start();
+  }
+
+  // Shy knob: it slips away from the mouse along the bar; it can only be held at the far right (full volume).
+  function buildShy(box) {
+    var bar = el("div", "tbar");
+    var ball = el("div", "tball shy");
+    box.appendChild(bar);
+    box.appendChild(ball);
+    var pos = music.gain();
+    var held = false;
+    var lastShy = 0;
+    ballPlace(ball, pos);
+    ball.addEventListener("mousedown", function (e) {
+      e.preventDefault();
+      if (Core.shyGrabbable(pos)) held = true;
+    }, false);
+    document.addEventListener("mousemove", function (e) {
+      var now = new Date().getTime();
+      if (!held && now - lastShy < 30) return;
+      lastShy = now;
+      var r = bar.getBoundingClientRect();
+      var x = (e.clientX - r.left) / (r.width || 1);
+      if (held) {
+        pos = Math.min(1, Math.max(0, x));
+      } else {
+        // Only a mouse at the bar counts; a mouse far above or below it leaves the knob alone.
+        if (Math.abs(e.clientY - (r.top + r.height / 2)) > 30) return;
+        var next = Core.shyMove(pos, x, 0.15);
+        if (next === pos) return;
+        pos = next;
+      }
+      ballPlace(ball, pos);
+      setGain(pos, true);
+    }, false);
+    document.addEventListener("mouseup", function () {
+      held = false;
     }, false);
   }
 
@@ -428,8 +534,11 @@
     else if (kind === "rutsch") buildSlide(box);
     else if (kind === "binaer") buildBinary(box);
     else if (kind === "wuerfel") buildDice(box);
-    else if (kind === "umgekehrt") buildReverse(box);
     else if (kind === "gummi") buildRubber(box);
+    else if (kind === "linkslauter") buildLeftLouder(box);
+    else if (kind === "kaugummi") buildGum(box);
+    else if (kind === "zitter") buildJitter(box);
+    else if (kind === "schuechtern") buildShy(box);
   }
 
   // ---------------------------------------------------------------- button pranks (spec 006)
