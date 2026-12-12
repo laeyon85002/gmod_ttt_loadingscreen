@@ -32,7 +32,16 @@ Auf dem Ladebalken läuft eine kleine Szene. Ein Innocent läuft an der Spitze d
   - Bei `prefers-reduced-motion` stehen die Figuren ohne Laufanimation.
 - **R5:** Nur ES5, Chrome 86 (CEF), Cache-Version erhöhen.
 - **R6 Balken-Ereignisse (Leon, 2026-12-12):**
-  - Ob ein Ladevorgang ein Ereignis bekommt, entscheidet der Zufall. Leon hat „Zufällig.“ gewählt. Die Wahrscheinlichkeit steht in `CONFIG.events.chance`, Standard 0,33.
+  - Ob ein Ladevorgang ein Ereignis bekommt, entscheidet der Zufall mit einer Wahrscheinlichkeit, die sich anpasst (Leon, 2026-12-12):
+    - Es gibt eine Grundwahrscheinlichkeit.
+    - War beim letzten Laden ein Ereignis, wird ein neues unwahrscheinlicher.
+    - Kam länger keins, wird eins wahrscheinlicher.
+    - `localStorage` merkt sich `n`, die Ladevorgänge seit dem letzten Ereignis. Bei 0 kam beim letzten Laden eins.
+    - Formel: `p(n) = min(max, base + step · n)`.
+    - Standard in `CONFIG.events`: `base` 0,1, `step` 0,15, `max` 0,9. Das ergibt nach einem Ereignis 10 %, dann 25 %, 40 %, 55 %, 70 %, 85 % und höchstens 90 %.
+    - Ohne gespeicherten Wert (erster Besuch) oder bei einem ungültigen gilt `n = 2` (40 %).
+    - Dasselbe Ereignis kommt nie zweimal hintereinander (`lastEvent` gespeichert).
+    - Für Getrollte wird ebenfalls gespeichert: Die Ereignisse betreffen nicht die Musik, R2 aus 006 gilt hier nicht.
   - Je Laden höchstens ein Ereignis. Welches es wird, entscheidet ebenfalls der Zufall.
   - Jedes Ereignis dauert höchstens etwa 5 s. Danach zeigen Balken und Prozentzahl wieder den echten Stand. Die Anzeige überholt den echten Stand nie dauerhaft.
   - Gilt für alle Spieler, auch für die Trollliste.
@@ -57,7 +66,7 @@ Auf dem Ladebalken läuft eine kleine Szene. Ein Innocent läuft an der Spitze d
 - **A2:** Zustandsautomat laufen, stehen, umschauen, Pointe. Stillstand wird nach n Sekunden erkannt (Ersatz-Uhr). Die Pointe kommt genau einmal.
 - **A3:** Das Ende wird mit Ersatz-Zufall gewählt, alle Enden sind erreichbar, die Texte gibt es in de und en.
 - **A3b Ereignisse:**
-  - Der Zufall gibt mit `chance` kein Ereignis oder genau eins. Alle sieben Ereignisse sind erreichbar.
+  - `p(n)` ergibt die Werte aus R6 (n = 0 bis 7, Deckel). Nach einem Ereignis wird `n` 0, ohne Ereignis n + 1. Ein ungültiger oder fehlender Speicherwert ergibt n = 2. Alle sieben Ereignisse sind erreichbar, keins zweimal hintereinander. Je Laden höchstens eins.
   - Jede Anzeige-Kurve endet spätestens nach 5,5 s auf dem echten Stand, mit Ersatz-Uhr.
   - Ändert sich der echte Stand während des Ereignisses, gilt danach der neue Wert.
   - `?event=` wirkt nur mit `demo=1`.
