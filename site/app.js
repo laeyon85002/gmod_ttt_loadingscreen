@@ -158,8 +158,11 @@
     $("musicTitle").setAttribute("title", text);
     show("musicTitle", text !== "");
     var vol = $("volume");
-    if (s.on && !s.blocked) vol.classList.remove("dim");
-    else vol.classList.add("dim");
+    var dimNodes = [vol, $("troll")];
+    for (var di = 0; di < dimNodes.length; di++) {
+      if (Core.volumeDimmed(s)) dimNodes[di].classList.add("dim");
+      else dimNodes[di].classList.remove("dim");
+    }
     vol.setAttribute("aria-label", t.volume_label);
     vol.setAttribute("title", t.volume_label);
     renderTrollTexts();
@@ -177,6 +180,11 @@
   function setGain(v, noSave) {
     if (music) music.setGain(v, noSave);
     renderMusic();
+  }
+
+  // Stores the value that is audible right now (a cancelled glide would otherwise leave an older one saved).
+  function settleGain() {
+    if (music) music.setGain(music.gain());
   }
 
   function renderTrollTexts() {
@@ -205,6 +213,7 @@
       active = false;
       if (id) window.cancelAnimationFrame(id);
       stopAnimation = null;
+      settleGain();
     };
     id = window.requestAnimationFrame(frame);
   }
@@ -370,6 +379,7 @@
       onChange: function (s) {
         if (s.normal) {
           if (stopAnimation) stopAnimation();
+          settleGain();
           $("volume").value = String(Math.round(music.gain() * 100));
         }
         showTroll();
@@ -381,16 +391,23 @@
   }
 
   function maybeTroll() {
-    startTroll(Core.trollPlan(steamId, CONFIG.troll.steamIds, demo ? query.troll || "" : "", Math.random));
+    startTroll(Core.trollPlan(steamId, CONFIG.troll.steamIds, Core.trollForced(demo, query.troll), Math.random));
   }
 
   // The music button runs away from the mouse a few times; the keyboard (click without a position) never does.
   function onMusicClick(e) {
     if (trollOn && flee && !trollEscape.state().normal) {
-      var card = $("musicBtn").parentNode;
-      var cr = card.getBoundingClientRect();
       var btn = $("musicBtn");
-      var r = flee.click(e.detail === 0, { w: cr.width, h: cr.height, bw: btn.offsetWidth, bh: btn.offsetHeight });
+      var card = btn.parentNode;
+      var chip = $("soundChip");
+      var r = flee.click(Core.isKeyboardClick(e), {
+        w: card.clientWidth,
+        h: card.clientHeight,
+        bw: btn.offsetWidth,
+        bh: btn.offsetHeight,
+        edge: 20,
+        avoid: { x: chip.offsetLeft, y: chip.offsetTop, w: chip.offsetWidth, h: chip.offsetHeight }
+      });
       if (r.fled) {
         btn.style.right = "auto";
         btn.style.left = r.x + "px";

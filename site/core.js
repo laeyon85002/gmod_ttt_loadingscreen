@@ -646,18 +646,38 @@ var Core = (function () {
       click: function (keyboard, bounds) {
         if (keyboard || used >= max) return { fled: false };
         used++;
-        var rw = Math.max(0, bounds.w - bounds.bw);
-        var rh = Math.max(0, bounds.h - bounds.bh);
-        return {
-          fled: true,
-          x: Math.min(Math.floor(rnd() * (rw + 1)), rw),
-          y: Math.min(Math.floor(rnd() * (rh + 1)), rh)
-        };
+        var edge = typeof bounds.edge === "number" && bounds.edge > 0 ? bounds.edge : 0;
+        var rw = Math.max(0, bounds.w - bounds.bw - 2 * edge);
+        var rh = Math.max(0, bounds.h - bounds.bh - 2 * edge);
+        var x = edge + Math.min(Math.floor(rnd() * (rw + 1)), rw);
+        var y = edge + Math.min(Math.floor(rnd() * (rh + 1)), rh);
+        var a = bounds.avoid;
+        if (a && x < a.x + a.w && x + bounds.bw > a.x && y < a.y + a.h && y + bounds.bh > a.y) {
+          // Step out of the pill: to its left when there is room, else below it.
+          if (a.x - bounds.bw >= edge) x = Math.min(x, a.x - bounds.bw);
+          else y = Math.min(a.y + a.h, edge + rh);
+        }
+        return { fled: true, x: x, y: y };
       },
       count: function () {
         return used;
       }
     };
+  }
+
+  // The prank can be forced with ?troll= only in the demo; a real load never takes it from the address.
+  function trollForced(demo, value) {
+    return demo && typeof value === "string" ? value : "";
+  }
+
+  // A click without a position (detail 0) comes from the keyboard.
+  function isKeyboardClick(e) {
+    return !!e && e.detail === 0;
+  }
+
+  // The volume area is greyed out while the music is off or blocked.
+  function volumeDimmed(s) {
+    return !(s.on && !s.blocked);
   }
 
   // The way out of the prank: the link appears after ms, choosing it ends the prank for this load.
@@ -981,6 +1001,9 @@ var Core = (function () {
     binaryBits: binaryBits,
     diceValue: diceValue,
     createFlee: createFlee,
+    trollForced: trollForced,
+    isKeyboardClick: isKeyboardClick,
+    volumeDimmed: volumeDimmed,
     createEscape: createEscape,
     normalizeActivity: normalizeActivity,
     shortFileName: shortFileName

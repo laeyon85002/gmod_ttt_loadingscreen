@@ -57,21 +57,29 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 /* Volume slider (spec 004): sits left of the music button in the card corner, takes no height, covers no text.
    The troll sliders live in the same box. */
 .volbox { position: absolute; top: .9vh; right: calc(max(18px, 1.5vw) + 1.9vw); width: 7vw; height: max(18px, 1.5vw); display: flex; align-items: center; }
-.volume { width: 100%; margin: 0; height: 100%; background: transparent; cursor: pointer; accent-color: #9d6cf0; }
-.volume.dim { opacity: .35; }
+/* Own look for the sliders and boxes: the CSS accent property only exists from Chrome 93, the GMod browser (CEF 86) ignores it. */
+.volume, .troll .slide { -webkit-appearance: none; width: 100%; margin: 0; height: 100%; background: transparent; cursor: pointer; }
+.volume::-webkit-slider-runnable-track, .troll .slide::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #6b33c9, #9d6cf0); }
+.volume::-webkit-slider-thumb, .troll .slide::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: #b07cff; box-shadow: 0 0 8px #8f55ee; }
+.volume:focus, .troll .slide:focus { outline: none; }
+.volume:focus::-webkit-slider-thumb, .troll .slide:focus::-webkit-slider-thumb { box-shadow: 0 0 0 2px #070912, 0 0 0 4px #b07cff; }
+.volume.dim, .troll.dim { opacity: .35; }
 .troll { position: relative; width: 100%; height: 100%; font-size: max(10px, .6vw); color: #c3a6ff; }
 .troll .tbar { position: absolute; left: 0; right: 0; bottom: 30%; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .22); }
 .troll .tball { position: absolute; bottom: 30%; width: max(12px, 1vw); height: max(12px, 1vw); margin: 0 0 calc(2px - max(6px, .5vw)) calc(0px - max(6px, .5vw)); border-radius: 50%; background: #b07cff; box-shadow: 0 0 8px #8f55ee; cursor: grab; }
 .troll .bits { display: flex; justify-content: space-between; width: 100%; }
-.troll .bits input { width: max(11px, .8vw); height: max(11px, .8vw); margin: 0; accent-color: #9d6cf0; cursor: pointer; }
+.troll .bits input { -webkit-appearance: none; appearance: none; width: max(11px, .8vw); height: max(11px, .8vw); margin: 0; border-radius: 3px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1.5px #9d6cf0; cursor: pointer; }
+.troll .bits input:checked { background: #b07cff; box-shadow: inset 0 0 0 1.5px #9d6cf0, inset 0 0 0 3.5px #161a33; }
+.troll .bits input:focus { outline: 2px solid #b07cff; outline-offset: 1px; }
 .troll .dice { display: flex; align-items: center; width: 100%; }
 .troll .dice button { width: max(18px, 1.5vw); height: max(18px, 1.5vw); padding: 0; border: 0; border-radius: 6px; background: transparent; color: #c3a6ff; cursor: pointer; }
 .troll .dice button:hover { color: #fff; background: rgba(157, 108, 240, .25); }
 .troll .dice span { margin-left: .5vw; }
-.troll .slide { width: 100%; height: 100%; margin: 0; accent-color: #9d6cf0; cursor: pointer; }
-.trollout { position: absolute; top: calc(.9vh + max(18px, 1.5vw) + 3px); right: calc(max(18px, 1.5vw) + 1.9vw); padding: 0; border: 0; background: transparent; font: inherit; font-size: max(10px, .6vw); color: #a9a2c4; text-decoration: underline; cursor: pointer; }
+.trollout { position: absolute; top: calc(.9vh + max(18px, 1.5vw) + .45vh + 3px); right: calc(max(18px, 1.5vw) + 1.9vw); padding: 0; border: 0; background: transparent; font: inherit; font-size: max(10px, .6vw); color: #a9a2c4; text-decoration: underline; cursor: pointer; }
 .trollout:hover { color: #fff; }
-.musictitle { position: absolute; top: .9vh; right: calc(max(18px, 1.5vw) + 8.6vw); max-width: 12vw; font-size: max(10px, .6vw); color: #a9a2c4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The "music off" hint takes the place of the way out under the sound pill; while it shows, the way out waits. */
+.musictitle { position: absolute; top: calc(.9vh + max(18px, 1.5vw) + .45vh + 3px); right: calc(max(18px, 1.5vw) + 1.9vw); max-width: 12vw; text-align: right; font-size: max(10px, .6vw); color: #a9a2c4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.musictitle:not(.hide) + .trollout { visibility: hidden; }
 .brand .logo { width: 2.6vw; height: 2.6vw; border-radius: 10px; margin-right: .8vw; flex: none; object-fit: cover; background: #7a3fd1; }
 .brand b { font-size: 1.3vw; }
 .brandtext > b { display: block; }
@@ -80,7 +88,6 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .soundchip { position: absolute; top: calc(.9vh - .45vh); right: .3vw; width: calc(max(18px, 1.5vw) + 9.1vw); height: calc(max(18px, 1.5vw) + .9vh); border-radius: 999px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(157, 108, 240, .28); pointer-events: none; }
 .brand .facts span { display: inline; font-size: inherit; margin: 0; }
 .brand .facts b { font-size: .7vw; color: #fff; }
-.brand .facts i { display: inline-block; width: 1px; height: .8vw; background: rgba(195, 166, 255, .45); margin: 0 .6vw; vertical-align: middle; }
 
 .me { display: flex; align-items: center; }
 .avatar { width: 4vw; height: 4vw; border-radius: 50%; background: #e2683c; display: flex; align-items: center; justify-content: center; font-size: 1.6vw; font-weight: 700; flex: none; margin-right: 1vw; overflow: hidden; }

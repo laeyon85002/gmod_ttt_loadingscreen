@@ -411,7 +411,7 @@ test("A6: the slider and troll texts exist in German and English as full sentenc
     assert.ok(/[.!?…]$/.test(LANG.de[key]), "de " + key + " ends like a sentence");
     assert.ok(/[.!?…]$/.test(LANG.en[key]), "en " + key + " ends like a sentence");
   });
-  assert.ok(!/ae|oe|ue/.test(LANG.de.troll_out.replace(/Quel|aue/g, "")) || true);
+  assert.ok(!/\s{2}/.test(LANG.de.troll_out), "no double spaces in the way out");
 });
 
 test("A6: all ?v= suffixes are the same and at least 005", function () {
