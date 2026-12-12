@@ -2,6 +2,7 @@
 //   node scripts/smoke.mjs <base-url>                 read-only checks
 //   SMOKE_INGEST_TOKEN=... node scripts/smoke.mjs <base-url> --write
 // --write books test minutes and replaces the staff list: only for local databases.
+// Spec 002: also /v1/facts, /v1/online, /v1/maps/ttt_talsperre; --write sends a report with all fields.
 // The token is read from the environment and never printed.
 
 const base = (process.argv[2] || "http://127.0.0.1:8799").replace(/\/$/, "");
@@ -65,6 +66,63 @@ if (write) {
     staff.text,
   );
 }
+
+// ---- spec 002 ----
+
+check("activity has stats", before.json?.stats && typeof before.json.stats.firstDeaths === "number", JSON.stringify(before.json?.stats));
+
+if (write) {
+  const full = {
+    players: [{ id: ID, minutes: 3 }],
+    stats: [
+      {
+        id: ID,
+        firstDeaths: 1,
+        deathsFall: 1,
+        deathsDrown: 1,
+        deathsBlast: 1,
+        deathsCrowbar: 1,
+        teamkills: 1,
+        distanceM: 812,
+        weaponHits: [{ class: "weapon_ttt_m16", hits: 14 }],
+      },
+    ],
+    mapMinutes: [{ map: "TTT_Talsperre", minutes: 80 }],
+    weapons: [{ class: "weapon_ttt_m16", name: "M16" }],
+    online: [ID, ID2],
+    maps: [{ name: "ttt_talsperre", displayName: "Talsperre" }],
+  };
+  const good = await call("POST", "/v1/ingest", { body: JSON.stringify(full), auth: "Bearer " + token });
+  check("ingest with all fields is 204", good.status === 204, `status ${good.status}`);
+  const bad = await call("POST", "/v1/ingest", {
+    body: JSON.stringify({ ...full, stats: [{ id: ID, teamkills: 1001 }] }),
+    auth: "Bearer " + token,
+  });
+  check("ingest with one invalid part is 400", bad.status === 400, `status ${bad.status}`);
+  const act = await call("GET", `/v1/activity/${ID}`);
+  check(
+    "activity stats counted",
+    act.json?.stats?.teamkills === (before.json?.stats?.teamkills ?? 0) + 1 && act.json.stats.favoriteWeapon?.class === "weapon_ttt_m16",
+    JSON.stringify(act.json?.stats),
+  );
+}
+
+const facts = await call("GET", "/v1/facts");
+check("facts answers 200", facts.status === 200, `status ${facts.status}`);
+check("facts has totals", typeof facts.json?.totals?.players === "number", facts.text.slice(0, 120));
+check("facts cache header", facts.headers.get("cache-control") === "max-age=300");
+
+const online = await call("GET", "/v1/online");
+check("online answers 200", online.status === 200, `status ${online.status}`);
+check("online has players and count", Array.isArray(online.json?.players) && typeof online.json?.count === "number", online.text.slice(0, 120));
+check("online carries no SteamID", !online.text.includes("7656119"));
+check("online cache header", online.headers.get("cache-control") === "max-age=15");
+
+const map = await call("GET", "/v1/maps/ttt_talsperre");
+check("map answers 200", map.status === 200, `status ${map.status}`);
+check("map has name", map.json?.name === "ttt_talsperre", map.text);
+if (write) check("map display name stored", map.json?.displayName === "Talsperre", map.text);
+check("400 for bad map name", (await call("GET", "/v1/maps/ttt%20x")).status === 400);
 
 const profiles = await call("GET", `/v1/profiles?ids=${ID},${ID2}`);
 check("profiles answers 200", profiles.status === 200, `status ${profiles.status}`);

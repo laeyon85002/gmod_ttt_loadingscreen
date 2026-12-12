@@ -1,22 +1,29 @@
-// Input validation for all routes. Pure: no I/O.
+// Input validation for all routes and the write plan of a report. Pure: no I/O.
+import {
+  MAX_BODY_BYTES,
+  MAX_PROFILE_IDS,
+  MAX_PLAYERS,
+  MIN_MINUTES,
+  MAX_MINUTES,
+  MAX_SUMMED_MINUTES,
+  MAX_STAFF,
+  isSteamId,
+  isBotId,
+  isPlainObject,
+  asList,
+} from "./limits.js";
+import { parseStats, parseMapMinutes, parseWeapons, mergePlayers, weaponHitRows } from "./stats.js";
+import { parseOnline } from "./online.js";
+import { parseMaps } from "./names.js";
+import { diffIds, diffMap, changedEntries } from "./diff.js";
 
-export const MAX_BODY_BYTES = 32 * 1024;
-export const MAX_PROFILE_IDS = 10;
-export const MAX_PLAYERS = 64;
-export const MAX_STAFF = 32;
-export const MIN_MINUTES = 1;
-export const MAX_MINUTES = 60;
-export const MAX_SUMMED_MINUTES = 120;
+// The limits table lives in limits.js; tests and callers read it from here.
+export * from "./limits.js";
 
-const STEAM_ID = /^7656119\d{10}$/;
 const GROUP = /^[a-z0-9_]{1,32}$/;
 const BEARER = /^Bearer\s+(\S+)\s*$/i;
 
 const FAIL = Object.freeze({ ok: false });
-
-export function isSteamId(value) {
-  return typeof value === "string" && STEAM_ID.test(value);
-}
 
 /** "a,b,c" -> { ok, ids } with 1..10 valid ids, duplicates dropped (first wins). */
 export function parseIdList(raw) {
@@ -31,17 +38,6 @@ export function parseBearer(header) {
   if (typeof header !== "string") return null;
   const m = BEARER.exec(header);
   return m ? m[1] : null;
-}
-
-function isPlainObject(v) {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-
-// GMod's util.TableToJSON may turn an empty Lua table into {} instead of [].
-function asList(v) {
-  if (Array.isArray(v)) return v;
-  if (isPlainObject(v) && Object.keys(v).length === 0) return [];
-  return null;
 }
 
 function parsePlayers(value) {
@@ -70,10 +66,33 @@ function parseStaff(value) {
   return out;
 }
 
+// Optional fields: missing -> null ("not reported, keep the stored data"), present -> parsed or FAIL.
+const OPTIONAL = [
+  ["staff", parseStaff],
+  ["stats", parseStats],
+  ["mapMinutes", parseMapMinutes],
+  ["weapons", parseWeapons],
+  ["online", parseOnline],
+  ["maps", parseMaps],
+];
+
 /**
- * Validates an ingest body completely before anything is written.
- * -> { ok: true, players: [{id, minutes}], staff: null | [{id, group}] } or { ok: false }.
- * staff null means "not reported, keep the current list".
+ * Made-up IDs of the addon's test switch never reach the data: dropped after the whole report has been
+ * validated, so such a report is neither rejected nor written (code review C1).
+ */
+function dropBotIds(report) {
+  const real = (e) => !isBotId(e.id);
+  report.players = report.players.filter(real);
+  if (report.staff !== null) report.staff = report.staff.filter(real);
+  if (report.stats !== null) report.stats = report.stats.filter(real);
+  if (report.online !== null) report.online = report.online.filter((id) => !isBotId(id));
+  return report;
+}
+
+/**
+ * Validates an ingest body completely before anything is written (all or nothing, B18).
+ * -> { ok: true, players, staff, stats, mapMinutes, weapons, online, maps } or { ok: false }.
+ * players is [] when missing; every other field is null when it was not reported.
  */
 export function parseIngest(text) {
   if (typeof text !== "string" || new TextEncoder().encode(text).length > MAX_BODY_BYTES) return FAIL;
@@ -86,10 +105,50 @@ export function parseIngest(text) {
   if (!isPlainObject(body)) return FAIL;
   const players = parsePlayers(body.players);
   if (players === null) return FAIL;
-  let staff = null;
-  if (body.staff !== undefined) {
-    staff = parseStaff(body.staff);
-    if (staff === null) return FAIL;
+  const report = { ok: true, players };
+  for (const [key, parse] of OPTIONAL) {
+    if (body[key] === undefined) {
+      report[key] = null;
+      continue;
+    }
+    report[key] = parse(body[key]);
+    if (report[key] === null) return FAIL;
   }
-  return { ok: true, players, staff };
+  return dropBotIds(report);
+}
+
+/** What has to be read before the write plan can be made: only for reported fields. */
+export function ingestReads(report) {
+  return {
+    online: report.online !== null,
+    maps: report.maps !== null,
+    weaponClasses: (report.weapons ?? []).map((w) => w.class),
+  };
+}
+
+/**
+ * report: result of parseIngest; current: { onlineIds, maps: Map name -> displayName,
+ * weaponNames: Map class -> name } as far as read; today: Berlin day; now: epoch ms.
+ * -> everything to write, with online, maps and weapons as differences to the stored state.
+ */
+export function planIngest(report, { today, now, onlineIds = [], maps = new Map(), weaponNames = new Map() }) {
+  const plan = {
+    today,
+    month: today.slice(0, 7),
+    players: mergePlayers(report.players, report.stats),
+    staff: report.staff,
+    weaponHits: weaponHitRows(report.stats),
+    mapMinutes: report.mapMinutes ?? [],
+    weapons: changedEntries(weaponNames, new Map((report.weapons ?? []).map((w) => [w.class, w.name]))).map(
+      ([cls, name]) => ({ class: cls, name }),
+    ),
+    online: null,
+    maps: null,
+  };
+  if (report.online !== null) plan.online = { ...diffIds(onlineIds, report.online), at: now };
+  if (report.maps !== null) {
+    const d = diffMap(maps, new Map(report.maps.map((m) => [m.name, m.displayName])));
+    plan.maps = { upsert: d.upsert.map(([name, displayName]) => ({ name, displayName })), remove: d.remove };
+  }
+  return plan;
 }

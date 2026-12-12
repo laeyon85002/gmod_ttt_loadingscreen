@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>SuperSport1988</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=002">
 </head>
 <body>
 <div class="bgl bg-a on" id="bgA"></div>
@@ -13,12 +13,7 @@
 
 <div class="hero">
   <div class="kicker" data-i18n="kicker"></div>
-  <div class="mapname" id="map"></div>
-  <div class="meta">
-    <span id="metaMode" class="hide"><span data-i18n="meta_mode"></span> <b id="mode"></b></span>
-    <span id="metaSlots" class="hide"><span data-i18n="meta_slots"></span> <b id="slots"></b></span>
-    <span id="metaServer"><span data-i18n="meta_server"></span> <b id="server"></b></span>
-  </div>
+  <div class="mapname" id="map"><span id="mapMain"></span> <small id="mapTech"></small></div>
   <div class="prog">
     <div class="top">
       <div class="pct" id="pct">0 %</div>
@@ -28,10 +23,13 @@
   </div>
 </div>
 
-<div class="side">
+<div class="side" id="side">
   <div class="card brand">
     <img class="logo" id="logo" alt="" width="64" height="64">
-    <div><b id="brandName"></b><span id="slogan"></span></div>
+    <div>
+      <div class="facts hide" id="facts"><span id="metaMode" class="hide"><span data-i18n="facts_mode"></span> <b id="mode"></b></span><i id="factsSep" class="hide"></i><span id="metaSlots" class="hide"><span data-i18n="facts_slots"></span> <b id="slots"></b></span></div>
+      <b id="brandName"></b><span id="slogan"></span>
+    </div>
   </div>
 
   <div class="card hide" id="meCard">
@@ -48,21 +46,23 @@
     </div>
   </div>
 
-  <div class="card hide" id="teamCard">
-    <h3 data-i18n="team_title"></h3>
-    <div class="team" id="team"></div>
+  <div class="card online hide" id="onlineCard">
+    <h3><span data-i18n="online_title"></span><span id="onlineCount"></span></h3>
+    <div class="list" id="onlineList"></div>
+    <div class="legend"><i></i><span data-i18n="legend_team"></span></div>
   </div>
 
-  <div class="card rulebox">
-    <h3 id="ruleHeading"></h3>
-    <div class="rule"><i id="ruleNum"></i><span id="ruleText"></span></div>
-    <div class="dots" id="dots"></div>
+  <div class="card fact hide" id="factCard">
+    <h3 data-i18n="fact_title"></h3>
+    <p id="fact"></p>
   </div>
+
+  <div class="card saying" id="sayingCard"><i id="quote"></i><b id="saying"></b></div>
 </div>
 
-<script src="config.js"></script>
-<script src="lang.js"></script>
-<script src="core.js"></script>
-<script src="app.js"></script>
+<script src="config.js?v=002"></script>
+<script src="lang.js?v=002"></script>
+<script src="core.js?v=002"></script>
+<script src="app.js?v=002"></script>
 </body>
 </html>

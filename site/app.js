@@ -3,10 +3,17 @@
   "use strict";
 
   var DEMO_ID = "76561198000000001";
+  var DEMO_STATES = { full: true, crowded: true, partial: true, offline: true };
+  var MAP_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/;
   var query = Core.parseQuery(window.location.search);
   var demo = query.demo === "1";
-  // Demo never talks to the real service; "api" may point it to a local fake service.
+  var demoState = demo && DEMO_STATES[query.state] === true ? query.state : "full";
+  // Demo never talks to the real service; "api" may point it to a local fake service. Without "api" the
+  // demo answers from its own sample data (see demoData).
   var serviceBase = demo ? (/^https?:\/\//i.test(query.api || "") ? query.api.replace(/\/+$/, "") : "") : CONFIG.serviceUrl;
+  var useSamples = demo && !serviceBase;
+  // ?demo=1&pin=1 stops the rotation on the tallest saying and fact (for the preview pictures).
+  var pin = demo && query.pin === "1";
 
   var lang = Core.pickLanguage(query.lang || (typeof navigator !== "undefined" ? navigator.language : ""));
   var t = LANG[lang];
@@ -15,8 +22,15 @@
   var steamId = Core.isSteamId64(query.s) ? query.s : "";
   var loaded = false;
   var fetchedPlayer = false;
-  var state = { profile: null, activity: null, staff: [] };
-  var ruleIndex = 0;
+  var state = { profile: null, activity: null, facts: null, online: null };
+  var mapTechnical = CONFIG.serverName;
+  var mapKnown = false;
+  var mapDisplay = null;
+  var mapFetchedFor = "";
+  var maxPlayers = 0;
+  var haveMode = false;
+  var haveSlots = false;
+  var layoutTimer = null;
 
   function $(id) {
     return document.getElementById(id);
@@ -28,7 +42,86 @@
     el.className = visible ? cls : (cls ? cls + " hide" : "hide");
   }
 
+  // ---------------------------------------------------------------- rotating texts
+
+  // Shows the entries of a list one after the other in random rounds with a soft fade.
+  function makeRotator(el, ms) {
+    var list = [];
+    var shuffle = Core.createShuffle(0, Math.random);
+    var pinned = false;
+
+    function showNext(fade) {
+      if (!list.length) return;
+      var text = list[shuffle.next()];
+      if (!fade) {
+        el.textContent = text;
+        return;
+      }
+      el.className = "out";
+      setTimeout(function () {
+        el.textContent = text;
+        el.className = "";
+      }, CONFIG.fadeTextMs);
+    }
+
+    setInterval(function () {
+      if (!pinned && list.length > 1) showNext(true);
+    }, ms);
+
+    return {
+      set: function (next) {
+        list = next;
+        shuffle = Core.createShuffle(list.length, Math.random, list.indexOf(el.textContent));
+        el.className = "";
+        showNext(false);
+      },
+      texts: function () {
+        return list;
+      },
+      pin: function (index) {
+        pinned = true;
+        if (index >= 0 && index < list.length) el.textContent = list[index];
+      }
+    };
+  }
+
+  var sayings = makeRotator($("saying"), CONFIG.sayingMs);
+  var factList = makeRotator($("fact"), CONFIG.factMs);
+
+  // Sets the element to the height of its tallest text so that nothing below it moves when the text changes.
+  // Returns the index of the tallest text.
+  function fixHeight(el, texts) {
+    el.style.height = "";
+    var previous = el.textContent;
+    var max = 0;
+    var tallest = 0;
+    for (var i = 0; i < texts.length; i++) {
+      el.textContent = texts[i];
+      var h = el.getBoundingClientRect().height;
+      if (h > max) {
+        max = h;
+        tallest = i;
+      }
+    }
+    el.textContent = previous;
+    if (max > 0) el.style.height = Math.ceil(max) + "px";
+    return tallest;
+  }
+
   // ---------------------------------------------------------------- texts
+
+  function sayingTexts() {
+    var out = [];
+    for (var i = 0; i < CONFIG.sayings.length; i++) out.push(CONFIG.sayings[i][lang]);
+    return out;
+  }
+
+  function rebuildFacts() {
+    var list = Core.buildFacts({ activity: state.activity, facts: state.facts, lang: lang, t: t, config: CONFIG });
+    factList.set(list);
+    show("factCard", list.length > 0);
+    layout();
+  }
 
   function applyLanguage() {
     var nodes = document.querySelectorAll("[data-i18n]");
@@ -38,9 +131,10 @@
     document.documentElement.setAttribute("lang", lang);
     document.title = t.page_title;
     if (!statusSet) $("status").textContent = t.status_waiting;
-    renderRule();
+    $("quote").textContent = t.quote_mark;
+    sayings.set(sayingTexts());
     renderMe();
-    renderTeam();
+    rebuildFacts();
   }
 
   function setLanguage(value) {
@@ -59,22 +153,34 @@
     $("fill").style.width = v + "%";
   }
 
+  function renderFactsLine() {
+    show("metaMode", haveMode);
+    show("metaSlots", haveSlots);
+    show("factsSep", haveMode && haveSlots);
+    show("facts", haveMode || haveSlots);
+  }
+
   window.GameDetails = function (servername, serverurl, mapname, maxplayers, steamid, gamemode, volume, language) {
     if (language) setLanguage(language);
-    if (mapname) setMap(mapname);
-    $("server").textContent = servername || CONFIG.serverName;
+    if (mapname) {
+      setMap(mapname, true);
+      if (loaded) fetchMap();
+    }
     if (maxplayers) {
       $("slots").textContent = String(maxplayers);
-      show("metaSlots", true);
+      maxPlayers = Number(maxplayers) > 0 ? Number(maxplayers) : 0;
+      haveSlots = true;
     }
     if (gamemode) {
       $("mode").textContent = CONFIG.gamemodeNames[gamemode] || String(gamemode);
-      show("metaMode", true);
+      haveMode = true;
     }
+    renderFactsLine();
     if (!steamId && Core.isSteamId64(steamid)) {
       steamId = steamid;
       if (loaded) fetchPlayer();
     }
+    layout();
   };
 
   window.SetFilesTotal = function (total) {
@@ -98,10 +204,33 @@
     renderProgress();
   };
 
-  function setMap(name) {
-    var el = $("map");
-    el.textContent = name;
-    el.className = ("mapname " + Core.mapSizeClass(name)).replace(/\s+$/, "");
+  // ---------------------------------------------------------------- map name
+
+  function renderMap() {
+    var title = Core.mapTitle(mapTechnical, mapDisplay);
+    $("mapMain").textContent = title.main;
+    $("mapTech").textContent = title.tech;
+    $("map").className = ("mapname " + Core.mapSizeClass(title.main)).replace(/\s+$/, "");
+  }
+
+  // known is false for the placeholder (server name) shown before GameDetails names the map.
+  function setMap(name, known) {
+    var next = String(name);
+    if (next !== mapTechnical) mapDisplay = null;
+    mapTechnical = next;
+    mapKnown = !!known;
+    renderMap();
+  }
+
+  function fetchMap() {
+    if (!mapKnown || mapFetchedFor === mapTechnical || !MAP_NAME_RE.test(mapTechnical)) return;
+    var name = mapTechnical;
+    mapFetchedFor = name;
+    getJson("/v1/maps/" + encodeURIComponent(name.toLowerCase()), function (data) {
+      if (name !== mapTechnical) return;
+      mapDisplay = data && typeof data.displayName === "string" ? data.displayName : null;
+      renderMap();
+    });
   }
 
   // ---------------------------------------------------------------- avatars
@@ -126,6 +255,7 @@
     var activity = state.activity;
     if (!profile && !activity) {
       show("meCard", false);
+      layout();
       return;
     }
     var name = (profile && profile.name) || t.player_fallback;
@@ -148,55 +278,95 @@
     $("meSub").textContent = sub;
     show("spark", spark);
     show("meCard", true);
+    layout();
   }
 
-  // ---------------------------------------------------------------- team
+  // ---------------------------------------------------------------- online list
 
-  function renderTeam() {
-    var box = $("team");
-    box.textContent = "";
-    var members = Core.selectStaff(state.staff, CONFIG.staffGroups);
-    var shown = 0;
-    for (var i = 0; i < members.length && shown < 6; i++) {
-      var m = members[i];
-      if (!m.name) continue;
+  function lastVisibleCard() {
+    var cards = $("side").children;
+    for (var i = cards.length - 1; i >= 0; i--) {
+      if ((" " + cards[i].className + " ").indexOf(" hide ") === -1) return cards[i];
+    }
+    return null;
+  }
+
+  // True when the last visible card ends inside the column (it never extends past the window).
+  function columnFits() {
+    var last = lastVisibleCard();
+    if (!last) return true;
+    return last.getBoundingClientRect().bottom <= $("side").getBoundingClientRect().bottom + 0.5;
+  }
+
+  function drawOnline(view) {
+    var list = $("onlineList");
+    list.textContent = "";
+    for (var i = 0; i < view.tiles.length; i++) {
+      var tile = view.tiles[i];
       var cell = document.createElement("div");
-      cell.className = "t";
+      cell.className = tile.staff ? "p staff" : "p";
       var pav = document.createElement("div");
       pav.className = "pav";
-      setAvatar(pav, m.avatar, m.name, m.id);
-      var nameEl = document.createElement("b");
-      nameEl.textContent = m.name;
-      var role = document.createElement("span");
-      role.textContent = t["role_" + m.role] || "";
+      setAvatar(pav, tile.avatar, tile.name, tile.name);
+      var nameEl = document.createElement("span");
+      nameEl.textContent = tile.name;
       cell.appendChild(pav);
       cell.appendChild(nameEl);
-      cell.appendChild(role);
-      box.appendChild(cell);
-      shown++;
+      list.appendChild(cell);
     }
-    show("teamCard", shown > 0);
+    if (view.more > 0) {
+      var more = document.createElement("div");
+      more.className = "p more";
+      more.setAttribute("title", Core.format(t.online_more, { n: view.more }));
+      var mpav = document.createElement("div");
+      mpav.className = "pav";
+      mpav.textContent = "+" + view.more;
+      var word = document.createElement("span");
+      word.textContent = t.online_more_word;
+      more.appendChild(mpav);
+      more.appendChild(word);
+      list.appendChild(more);
+    }
+    $("onlineCount").textContent = maxPlayers > 0 ? Core.format(t.online_count, { n: view.count, max: maxPlayers }) : String(view.count);
   }
 
-  // ---------------------------------------------------------------- rules
-
-  function renderRule() {
-    var rules = CONFIG.rules;
-    $("ruleHeading").textContent = Core.format(t.rule_heading, { n: ruleIndex + 1, total: rules.length });
-    $("ruleNum").textContent = String(ruleIndex + 1);
-    $("ruleText").textContent = rules[ruleIndex];
-    var dots = $("dots").children;
-    for (var i = 0; i < dots.length; i++) dots[i].className = i === ruleIndex ? "on" : "";
+  // Shows as many rows as fit below the other cards; the last place becomes "+N more". When not even one
+  // row fits, the card disappears.
+  function renderOnline() {
+    var first = Core.onlineView(state.online, CONFIG.onlineMax);
+    if (!first) {
+      show("onlineCard", false);
+      return;
+    }
+    var rows = Core.onlineRows(first.tiles.length + first.more, CONFIG.onlineMax);
+    show("onlineCard", true);
+    while (rows >= 1) {
+      var view = Core.onlineView(state.online, rows);
+      if (!view) break;
+      drawOnline(view);
+      if (columnFits()) return;
+      rows--;
+    }
+    show("onlineCard", false);
   }
 
-  function startRules() {
-    var dots = $("dots");
-    for (var i = 0; i < CONFIG.rules.length; i++) dots.appendChild(document.createElement("span"));
-    renderRule();
-    setInterval(function () {
-      ruleIndex = Core.nextIndex(ruleIndex, CONFIG.rules.length);
-      renderRule();
-    }, CONFIG.ruleMs);
+  // Fixes the height of the changing cards, then fits the online list. Called whenever something changes.
+  function layout() {
+    if (!factList || !sayings) return;
+    var sayIdx = fixHeight($("saying"), sayings.texts());
+    var texts = factList.texts();
+    var factIdx = 0;
+    if ((" " + $("factCard").className + " ").indexOf(" hide ") === -1 && texts.length) factIdx = fixHeight($("fact"), texts);
+    renderOnline();
+    if (pin) {
+      sayings.pin(sayIdx);
+      factList.pin(factIdx);
+    }
+  }
+
+  function scheduleLayout() {
+    if (layoutTimer) clearTimeout(layoutTimer);
+    layoutTimer = setTimeout(layout, 60);
   }
 
   // ---------------------------------------------------------------- backgrounds
@@ -249,6 +419,12 @@
 
   // cb(data) gets the parsed JSON, or null on any failure (timeout, status, bad JSON, no service).
   function getJson(path, cb) {
+    if (useSamples) {
+      setTimeout(function () {
+        cb(demoData(path));
+      }, 0);
+      return;
+    }
     if (!serviceBase) {
       cb(null);
       return;
@@ -298,24 +474,86 @@
       state.activity = Core.normalizeActivity(data);
       if (!state.profile) setAvatar($("meAvatar"), "", "", steamId);
       renderMe();
+      rebuildFacts();
     });
   }
 
-  function fetchStaff() {
-    getJson("/v1/staff", function (data) {
-      state.staff = data && data.staff && data.staff.length ? data.staff : [];
-      renderTeam();
+  function fetchOnline() {
+    getJson("/v1/online", function (data) {
+      state.online = data;
+      layout();
+    });
+  }
+
+  function fetchFacts() {
+    getJson("/v1/facts", function (data) {
+      state.facts = data && typeof data === "object" ? data : null;
+      rebuildFacts();
     });
   }
 
   function onLoad() {
     loaded = true;
     fetchPlayer();
-    fetchStaff();
+    fetchMap();
+    fetchOnline();
+    fetchFacts();
     if (demo) playDemo();
+    layout();
   }
 
   // ---------------------------------------------------------------- demo
+
+  var DEMO_NAMES = ["Descent", "Micha", "Kekskrümel", "TraitorTom", "SafeLose", "Bananenbrot", "Jumpy", "Melonenmann",
+    "Prophunter", "Crowbarella", "Kistenkönig", "Fallobst", "Detektivchen", "C4rlos", "Leise", "Schubser",
+    "Tonne", "Zebra", "Karpfen", "Wolke", "Erdbeere", "Nudel", "Flosse", "Kaktus"];
+
+  function demoOnline(n) {
+    var players = [];
+    for (var i = 0; i < n; i++) players.push({ name: DEMO_NAMES[i], avatar: "", staff: i === 0 || i === 4 });
+    return { players: players, count: n };
+  }
+
+  // Sample answers of the service for ?demo=1 (state: full, crowded, partial, offline).
+  function demoData(path) {
+    if (demoState === "offline") return null;
+    var withPlayer = demoState === "full" || demoState === "crowded";
+    if (path.indexOf("/v1/profiles") === 0) {
+      if (!withPlayer) return null;
+      var profiles = {};
+      profiles[steamId || DEMO_ID] = { name: "iTz_ElKay", avatar: "" };
+      return { profiles: profiles };
+    }
+    if (path.indexOf("/v1/activity/") === 0) {
+      if (!withPlayer) return null;
+      var days = [];
+      for (var i = 0; i < 28; i++) days.push(((i * 37) % 11) * 6);
+      return {
+        totalMinutes: 2520,
+        lastSeen: Core.todayString(new Date(new Date().getTime() - 2 * 86400000)),
+        days: days,
+        stats: { firstDeaths: 37, deathsFall: 12, deathsDrown: 2, deathsBlast: 5, deathsCrowbar: 3, teamkills: 4, distanceM: 140250,
+          favoriteWeapon: { "class": "weapon_ttt_m16", name: "M16", hits: 312 } }
+      };
+    }
+    if (path.indexOf("/v1/maps/") === 0) {
+      return { name: "ttt_talsperre", displayName: path === "/v1/maps/ttt_talsperre" ? "Talsperre" : null };
+    }
+    if (path === "/v1/online") {
+      return demoState === "crowded" ? demoOnline(24) : demoState === "full" ? demoOnline(16) : { players: [], count: 0 };
+    }
+    if (path === "/v1/facts") {
+      var now = new Date();
+      return {
+        totals: { players: 214, minutes: 386400, firstDeaths: 2210, deathsFall: 1204, deathsDrown: 88, deathsBlast: 431,
+          deathsCrowbar: 157, teamkills: 302, distanceM: 9120000 },
+        topMap: { month: now.getFullYear() + "-" + (now.getMonth() < 9 ? "0" : "") + (now.getMonth() + 1), name: "ttt_nuketown",
+          displayName: "Nuketown", minutes: 9120 },
+        topWeapon: { "class": "weapon_ttt_m16", name: "M16", hits: 18800 }
+      };
+    }
+    return null;
+  }
 
   function playDemo() {
     window.GameDetails("SuperSport1988", "", query.m || "ttt_talsperre", 16, query.s || DEMO_ID, "terrortown", 0.5, query.lang || "de");
@@ -392,13 +630,13 @@
 
   $("brandName").textContent = CONFIG.serverName;
   $("slogan").textContent = CONFIG.slogan;
-  $("server").textContent = CONFIG.serverName;
   $("logo").setAttribute("src", CONFIG.logo);
-  if (query.m) setMap(query.m); else setMap(CONFIG.serverName);
+  if (query.m) setMap(query.m, true); else setMap(CONFIG.serverName, false);
   applyLanguage();
-  startRules();
   startBackgrounds();
   renderProgress();
+  window.addEventListener("resize", scheduleLayout, false);
+  if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(layout);
 
   if (document.readyState === "complete") onLoad();
   else window.addEventListener("load", onLoad, false);

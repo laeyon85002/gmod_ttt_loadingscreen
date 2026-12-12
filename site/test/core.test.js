@@ -293,27 +293,6 @@ test("isSteamId64 and isHttps", function () {
   assert.ok(!Core.isHttps(undefined));
 });
 
-test("selectStaff keeps configured groups only and maps roles", function () {
-  var groups = { superadmin: "founder", admin: "admin" };
-  var list = [
-    { id: "1", group: "admin", name: "B" },
-    { id: "2", group: "superadmin", name: "A" },
-    { id: "3", group: "moderator", name: "C" },
-    null,
-    { id: "4" }
-  ];
-  var out = Core.selectStaff(list, groups);
-  assert.strictEqual(out.length, 2);
-  assert.strictEqual(out[0].role, "founder");
-  assert.strictEqual(out[1].role, "admin");
-  assert.deepStrictEqual(Core.selectStaff(null, groups), []);
-  assert.deepStrictEqual(Core.selectStaff([], groups), []);
-});
-
-test("selectStaff does not pick up prototype properties as groups", function () {
-  assert.deepStrictEqual(Core.selectStaff([{ id: "1", group: "constructor" }], { admin: "admin" }), []);
-});
-
 test("normalizeActivity validates the service answer", function () {
   var days = [];
   for (var i = 0; i < 28; i++) days.push(i);

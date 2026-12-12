@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Mockup B2 – Unnützes Wissen und Online-Liste</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body { font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #eef; background: #070912; }
+  :root { --acc: #9d6cf0; }
+  .bg { position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+    background:
+      linear-gradient(90deg, rgba(7,9,18,.15) 0%, rgba(7,9,18,.5) 55%, rgba(7,9,18,.95) 72%),
+      linear-gradient(180deg, transparent 50%, rgba(7,9,18,.9) 100%),
+      url("../site/img/bg/wallpapercave-11.jpg") center / cover; }
+  .hero { position: absolute; left: 5vw; bottom: 9vh; width: 58vw; }
+  .kicker { font-size: .9vw; letter-spacing: .35em; text-transform: uppercase; color: #c3a6ff; }
+  .mapname { font-size: 5.6vw; font-weight: 800; line-height: 1; margin-top: 1vh; text-shadow: 0 6px 30px rgba(0,0,0,.6); }
+  .mapname small { font-size: 1.6vw; font-weight: 400; color: #a9a2c4; letter-spacing: .02em; vertical-align: .35em; text-shadow: none; }
+  .prog { margin-top: 4vh; } .prog .top { display: flex; justify-content: space-between; align-items: baseline; }
+  .pct { font-size: 3.2vw; font-weight: 800; } .stat { font-size: .9vw; color: #cfc8e8; text-align: right; }
+  .stat .file { display: block; font-family: Consolas, monospace; color: #8d86a8; font-size: .75vw; margin-top: .4vh; }
+  .track { margin-top: 1.4vh; height: 1vh; background: rgba(255,255,255,.12); border-radius: 1vh; overflow: hidden; }
+  .fill { height: 100%; width: 41%; background: linear-gradient(90deg,#6b33c9,#b07cff); box-shadow: 0 0 20px #8f55ee; }
+
+  /* Right column: cards stack from the top with a fixed gap; no card is pushed down (no margin-top: auto). */
+  .side { position: absolute; right: 3vw; top: 4vh; bottom: 4vh; width: 25vw; display: flex; flex-direction: column; justify-content: flex-start; overflow: hidden; }
+  .side > .card + .card { margin-top: 1.6vh; }
+  .card { flex: none; background: rgba(16,19,38,.88); border: 1px solid rgba(157,108,240,.18); border-radius: 20px; padding: 2vh 1.4vw; }
+  .card.hide { display: none; }
+  h3 { font-size: .75vw; letter-spacing: .2em; text-transform: uppercase; color: #c3a6ff; margin-bottom: 1.2vh; display: flex; justify-content: space-between; }
+  h3 span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
+  .brand { display: flex; align-items: center; } .brand .logo { width: 2.6vw; height: 2.6vw; border-radius: 10px; background: #2a2440; margin-right: .8vw; flex: none; }
+  .brand b { font-size: 1.3vw; }
+  .brand .facts { font-size: .7vw; color: #a9a2c4; margin-bottom: .5vh; letter-spacing: .03em; }
+  .brand .facts b { font-size: .7vw; color: #fff; }
+  .brand .facts i { display: inline-block; width: 1px; height: .8vw; background: rgba(195,166,255,.45); margin: 0 .6vw; vertical-align: middle; }
+  .brand span { display: block; font-size: .7vw; color: #a9a2c4; margin-top: .3vh; }
+
+  .me { display: flex; align-items: center; } .avatar { width: 4vw; height: 4vw; border-radius: 50%; background: linear-gradient(135deg,#e2683c,#f3c14b); display: flex; align-items: center; justify-content: center; font-size: 1.6vw; font-weight: 700; flex: none; margin-right: 1vw; }
+  .me b { font-size: 1.1vw; } .me span { display: block; font-size: .72vw; color: #a9a2c4; margin-top: .3vh; }
+  .spark { margin-top: 1.2vh; } .spark svg { width: 100%; height: 5vh; display: block; }
+  .spark .lbl { display: flex; justify-content: space-between; font-size: .6vw; color: #8d86a8; margin-top: .4vh; }
+
+  .online .list { display: flex; flex-wrap: wrap; }
+  .p { width: 20%; text-align: center; margin-bottom: 1vh; }
+  .p .pav { width: 2.6vw; height: 2.6vw; border-radius: 50%; margin: 0 auto .5vh; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .9vw; }
+  .p span { font-size: .62vw; color: #d6d2e8; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 .2vw; }
+  .p.staff .pav { box-shadow: 0 0 0 2px var(--acc); }
+  .p.more .pav { background: #2c3158; color: #c3a6ff; font-size: .75vw; }
+  .legend { font-size: .62vw; color: #a9a2c4; } .legend i { display: inline-block; width: .6vw; height: .6vw; border-radius: 50%; box-shadow: 0 0 0 2px var(--acc); margin-right: .3vw; vertical-align: middle; }
+
+  .fact p { font-size: .9vw; line-height: 1.4; min-height: 2.6vw; transition: opacity .4s; }
+  .fact p.out, .rule b.out { opacity: 0; }
+
+  .rule { display: flex; align-items: center; padding: 1.4vh 1.4vw; }
+  .rule i { font-style: normal; color: var(--acc); font-weight: 800; font-size: 1.3vw; margin-right: .8vw; }
+  .rule b { font-size: .95vw; flex: 1; font-weight: 600; line-height: 1.35; transition: opacity .4s; min-height: 2.6vw; display: flex; align-items: center; }
+
+  .note { position: absolute; left: 5vw; top: 3vh; font-size: 12px; color: rgba(255,255,255,.55); }
+  .note a { color: #c3a6ff; cursor: pointer; margin-left: 8px; }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="note">Mockup B2 – Beispieldaten. Zustand:
+  <a onclick="setState('full')">alles</a><a onclick="setState('many')">16 online</a><a onclick="setState('partial')">ohne Spielerkarte und Online</a>
+</div>
+
+<div class="hero">
+  <div class="kicker">Du betrittst</div>
+  <div class="mapname">Talsperre <small>(ttt_talsperre)</small></div>
+  <div class="prog">
+    <div class="top"><div class="pct">41 %</div>
+      <div class="stat">Lade Dateien … 58 von 140<span class="file">materials/talsperre/beton_01.vtf</span></div></div>
+    <div class="track"><div class="fill"></div></div>
+  </div>
+</div>
+
+<div class="side" id="side">
+  <div class="card brand"><span class="logo"></span><div><div class="facts">Modus <b>TTT2</b><i></i>Plätze <b>16</b></div><b>SuperSport1988</b><span>Mislead, confuse, survive – or plainly spectacularly fail at the attempt.</span></div></div>
+
+  <div class="card" id="meCard">
+    <div class="me"><div class="avatar">E</div><div><b>Willkommen zurück, iTz_ElKay</b><span>42 h gespielt · zuletzt vor 2 Tagen</span></div></div>
+    <div class="spark">
+      <svg viewBox="0 0 300 60" preserveAspectRatio="none">
+        <path d="M0,55 L20,40 L40,52 L60,48 L80,30 L100,50 L120,45 L140,10 L160,40 L180,35 L200,20 L220,42 L240,25 L260,30 L280,8 L300,20 L300,60 L0,60Z" fill="rgba(143,85,238,.25)"/>
+        <path d="M0,55 L20,40 L40,52 L60,48 L80,30 L100,50 L120,45 L140,10 L160,40 L180,35 L200,20 L220,42 L240,25 L260,30 L280,8 L300,20" fill="none" stroke="#9d6cf0" stroke-width="3"/>
+      </svg>
+      <div class="lbl"><span>Letzte 4 Wochen</span><span>Spielzeit je Tag</span></div>
+    </div>
+  </div>
+
+  <div class="card online" id="onlineCard">
+    <h3>Gerade auf dem Server <span id="onlineCount">7 / 16</span></h3>
+    <div class="list" id="onlineList"></div>
+    <div class="legend"><i></i>Team</div>
+  </div>
+
+  <div class="card fact" id="factCard">
+    <h3>Unnützes Wissen</h3>
+    <p id="fact"></p>
+  </div>
+
+  <div class="card rule"><i>„</i><b id="saying"></b></div>
+</div>
+<script>
+var people = [
+  ["Descent", "#6b4a3a", true], ["Micha", "#3a6b5a", false], ["Kekskrümel", "#5a3a6b", false],
+  ["TraitorTom", "#6b5a3a", false], ["SafeLose", "#c99a3a", true], ["Bananenbrot", "#3a4a6b", false],
+  ["Jumpy", "#6b3a3a", false], ["Melonenmann", "#3a6b3a", false], ["Prophunter", "#4a3a6b", false],
+  ["Crowbarella", "#6b3a5a", false], ["Kistenkönig", "#3a5a6b", false], ["Fallobst", "#5a6b3a", false],
+  ["Detektivchen", "#3a3a6b", false], ["C4rlos", "#6b4a4a", false], ["Leise", "#4a6b5a", false],
+  ["Schubser", "#5a4a3a", false]
+];
+
+var playerFacts = [
+  "Deine 42 h entsprechen 4 Mal Herr der Ringe (Extended). Eine Pinkelpause war nicht drin.",
+  "Eine Schnecke wäre in der Zeit 2 km weit gekommen. Sie hätte dabei weniger geschrien.",
+  "37 Mal als Erster gestorben. Respekt für die Konstanz.",
+  "12 Mal an der Schwerkraft gescheitert. Sie gewinnt immer.",
+  "4 Teamkills. Dein Team hat dich trotzdem lieb. Vermutlich.",
+  "Du bist hier 140 km gelaufen. Das ist einmal von Hamburg nach Bremen und halb zurück.",
+  "Deine Lieblingswaffe ist die M16. 312 Treffer, die Wände nicht mitgezählt."
+];
+var serverFacts = [
+  "Auf diesem Server starben schon 1 204 Leute durch Fallschaden.",
+  "Meistgespielte Map im Dezember: Nuketown.",
+  "Auf diesem Server gab es schon 302 Teamkills. Wir reden nicht darüber.",
+  "Die beliebteste Waffe auf diesem Server: M16."
+];
+
+var sayings = [
+  "GMod lädt gerade ein paar Gigabyte. Genug Zeit für ein Alibi.",
+  "KOS auf den mit der Brechstange? Das sind alle.",
+  "Wer im Chat „bin inno“ schreibt, hat schon zu viel erklärt.",
+  "Ein lila-schwarzes Schachbrett ist keine Map-Kunst. Da fehlt ein Addon.",
+  "Der Detektiv hat einen Hut. Die Autorität kommt nicht automatisch mit.",
+  "Die Leiche liegt seit drei Minuten im Flur. Niemand identifiziert sie. Typisch.",
+  "Traitor-Tipp: Einfach ganz normal hinter allen herlaufen. Ganz. Normal.",
+  "Wer am lautesten „Traitor!“ schreit, war's. Meistens.",
+  "Der Health Station trauen? Ja. Dem, der sie hingestellt hat? Eher nicht.",
+  "Prop-Surfing ist kein Beweis. Aber ein Talent.",
+  "Teamkill aus Versehen? Dein Karma hat ein sehr gutes Gedächtnis.",
+  "C4 piept schneller. Dein Puls auch.",
+  "In TTT gibt es keine Zufälle. Nur schlechte Ausreden.",
+  "Physik-Prop wackelt komisch? Gleich fliegst du.",
+  "Melons are delicious.",
+  "Why is he dancing?",
+  "Elevators, stairs and doorbusters.",
+  "Wtf happened to..?",
+  "Omg, what are you doing Micha..?"
+];
+
+// Random order in rounds: every entry once per round, never the same twice in a row.
+function createShuffle(n) {
+  var order = [];
+  var pos = 0;
+  var last = -1;
+  function reshuffle() {
+    order = [];
+    for (var i = 0; i < n; i++) order.push(i);
+    for (var j = n - 1; j > 0; j--) {
+      var k = Math.floor(Math.random() * (j + 1));
+      var tmp = order[j]; order[j] = order[k]; order[k] = tmp;
+    }
+    if (n > 1 && order[0] === last) { order[0] = order[n - 1]; order[n - 1] = last; }
+    pos = 0;
+  }
+  return function next() {
+    if (pos >= order.length) reshuffle();
+    last = order[pos++];
+    return last;
+  };
+}
+
+function rotate(el, list, ms) {
+  var next = createShuffle(list.length);
+  el.textContent = list[next()];
+  return setInterval(function () {
+    el.className = "out";
+    setTimeout(function () { el.textContent = list[next()]; el.className = ""; }, 400);
+  }, ms);
+}
+
+function show(id, visible) {
+  document.getElementById(id).className = document.getElementById(id).className.replace(/\s*hide/g, "") + (visible ? "" : " hide");
+}
+
+// Renders the online list with as many rows as fit; the last place becomes "+N weitere".
+function renderOnline(count) {
+  var list = document.getElementById("onlineList");
+  var side = document.getElementById("side");
+  var rows = Math.ceil(count / 5);
+  document.getElementById("onlineCount").textContent = count + " / 16";
+  for (;;) {
+    var slots = rows * 5;
+    var shown = count > slots ? slots - 1 : count;
+    list.innerHTML = "";
+    for (var i = 0; i < shown; i++) {
+      var p = people[i];
+      list.innerHTML += '<div class="p' + (p[2] ? " staff" : "") + '"><div class="pav" style="background:' + p[1] + '">' + p[0].charAt(0) + "</div><span>" + p[0] + "</span></div>";
+    }
+    if (shown < count) {
+      list.innerHTML += '<div class="p more"><div class="pav">+' + (count - shown) + "</div><span>weitere</span></div>";
+    }
+    var last = side.lastElementChild.getBoundingClientRect().bottom;
+    if (last <= side.getBoundingClientRect().bottom || rows <= 1) break;
+    rows--;
+  }
+}
+
+var factTimer = null;
+function setState(state) {
+  var partial = state === "partial";
+  show("meCard", !partial);
+  show("onlineCard", !partial);
+  if (!partial) renderOnline(state === "many" ? 16 : 7);
+  if (factTimer) clearInterval(factTimer);
+  factTimer = rotate(document.getElementById("fact"), partial ? serverFacts : playerFacts.concat(serverFacts), 7000);
+}
+
+rotate(document.getElementById("saying"), sayings, 6000);
+setState("full");
+window.onresize = function () { if (document.getElementById("onlineCard").className.indexOf("hide") < 0) renderOnline(document.getElementById("onlineCount").textContent.split(" ")[0] * 1); };
+</script>
+</body>
+</html>

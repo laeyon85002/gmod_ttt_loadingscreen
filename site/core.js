@@ -213,20 +213,250 @@ var Core = (function () {
     return /^https:\/\//i.test(String(url === undefined || url === null ? "" : url));
   }
 
-  // groups: { ulxGroup: roleKey }, order of the keys is the order on the page
-  function selectStaff(list, groups) {
-    var out = [];
-    if (!list || !list.length) return out;
-    for (var key in groups) {
-      if (!Object.prototype.hasOwnProperty.call(groups, key)) continue;
-      for (var i = 0; i < list.length; i++) {
-        var entry = list[i];
-        if (entry && entry.group === key) {
-          out.push({ id: entry.id, name: entry.name, avatar: entry.avatar, group: key, role: groups[key] });
+  function isList(x) {
+    return Object.prototype.toString.call(x) === "[object Array]";
+  }
+
+  function isObject(x) {
+    return !!x && typeof x === "object" && !isList(x);
+  }
+
+  function trim(s) {
+    return String(s).replace(/^\s+|\s+$/g, "");
+  }
+
+  // Map title: display name large, technical name small in brackets; only the technical name without a display name.
+  function mapTitle(technical, displayName) {
+    var tech = String(technical === null || technical === undefined ? "" : technical);
+    var name = typeof displayName === "string" ? trim(displayName) : "";
+    if (!name || name.toLowerCase() === tech.toLowerCase()) return { main: tech, tech: "" };
+    return { main: name, tech: "(" + tech + ")" };
+  }
+
+  // 1204 -> "1 204" (de, no-break space) or "1,204" (en)
+  function formatNumber(n, lang) {
+    var v = Math.round(Number(n));
+    if (!isFinite(v)) v = 0;
+    var sep = lang === "de" ? " " : ",";
+    var s = String(Math.abs(v));
+    var out = "";
+    while (s.length > 3) {
+      out = sep + s.slice(s.length - 3) + out;
+      s = s.slice(0, s.length - 3);
+    }
+    return (v < 0 ? "-" : "") + s + out;
+  }
+
+  // Only finite numbers above zero count; text, negative values and null count 0.
+  function count(x) {
+    return typeof x === "number" && isFinite(x) && x > 0 ? x : 0;
+  }
+
+  function shorten(s, max) {
+    s = String(s);
+    if (s.length <= max) return s;
+    var cut = s.slice(0, max - 1);
+    var code = cut.charCodeAt(cut.length - 1);
+    if (code >= 0xd800 && code <= 0xdbff) cut = cut.slice(0, cut.length - 1);
+    return cut + "…";
+  }
+
+  // Page list (de/en) before the name the server reports before the class name.
+  function weaponLabel(cls, serverName, lang, names) {
+    var entry = names && Object.prototype.hasOwnProperty.call(names, cls) ? names[cls] : null;
+    if (entry && entry[lang]) return entry[lang];
+    var name = typeof serverName === "string" ? trim(serverName) : "";
+    return name || String(cls);
+  }
+
+  // "once from Hamburg to Bremen", "once ... and half way back" from 1.5 times, "2 times ..." from twice.
+  function routePhrase(meters, routes, t) {
+    var m = num(meters);
+    if (m === null || !(m > 0) || !routes) return "";
+    var best = null;
+    for (var i = 0; i < routes.length; i++) {
+      if (routes[i].meters <= m && (!best || routes[i].meters > best.meters)) best = routes[i];
+    }
+    if (!best) return "";
+    var ratio = m / best.meters;
+    var name = t["route_" + best.key];
+    if (ratio < 1.5) return format(t.route_once, { route: name });
+    if (ratio < 2) return format(t.route_half, { route: name });
+    return format(t.route_times, { n: Math.floor(ratio), route: name });
+  }
+
+  var NAME_MAX = 32;
+  var MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+  // Text for the value n; the singular form (key + "_one") for exactly 1.
+  function factText(t, key, n, vars) {
+    var k = n === 1 && t[key + "_one"] ? key + "_one" : key;
+    return format(t[k], vars);
+  }
+
+  function playtimeFacts(minutes, lang, t, config, out) {
+    var list = config.playtimeFacts || [];
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      var key = "fact_" + p.key;
+      var n;
+      if (p.kmPerHour) {
+        n = Math.round((minutes / 60) * p.kmPerHour);
+        if (n >= 1) out.push(factText(t, key, n, { km: formatNumber(n, lang) }));
+      } else if (p.perMinute) {
+        n = Math.round(minutes * p.perMinute);
+        if (n >= 1) out.push(factText(t, key, n, { n: formatNumber(n, lang) }));
+      } else if (p.share) {
+        if (minutes >= p.minutes) {
+          n = Math.floor(minutes / p.minutes);
+          out.push(factText(t, key + "_moon", n, { n: formatNumber(n, lang) }));
+        } else {
+          n = Math.floor((minutes / p.minutes) * 100);
+          if (n >= 1) out.push(factText(t, key, n, { pct: formatNumber(n, lang) }));
         }
+      } else if (p.minutes) {
+        n = Math.round(minutes / p.minutes);
+        if (n >= 1) out.push(factText(t, key, n, { n: formatNumber(n, lang), h: formatNumber(minutes / 60, lang) }));
       }
     }
+  }
+
+  var MISHAPS = [
+    ["firstDeaths", "stat_first"], ["deathsFall", "stat_fall"], ["deathsDrown", "stat_drown"],
+    ["deathsBlast", "stat_blast"], ["deathsCrowbar", "stat_crowbar"], ["teamkills", "stat_teamkills"]
+  ];
+
+  function playerFacts(activity, lang, t, config, out) {
+    var minutes = count(activity.totalMinutes);
+    playtimeFacts(minutes, lang, t, config, out);
+    var stats = isObject(activity.stats) ? activity.stats : {};
+    var i;
+    for (i = 0; i < MISHAPS.length; i++) {
+      var n = Math.round(count(stats[MISHAPS[i][0]]));
+      if (n >= 1) out.push(factText(t, MISHAPS[i][1], n, { n: formatNumber(n, lang) }));
+    }
+    var m = Math.round(count(stats.distanceM));
+    if (m >= 1) {
+      var dist = m < 1000 ? formatNumber(m, lang) + " m" : formatNumber(m / 1000, lang) + " km";
+      var route = routePhrase(m, config.routes, t);
+      out.push(route ? format(t.walk, { dist: dist, route: route }) : format(t.walk_short, { dist: dist }));
+    }
+    var fw = stats.favoriteWeapon;
+    if (isObject(fw) && typeof fw.class === "string" && fw.class && Math.round(count(fw.hits)) >= 1) {
+      var hits = Math.round(count(fw.hits));
+      var label = shorten(weaponLabel(fw.class, fw.name, lang, config.weaponNames), NAME_MAX);
+      out.push(factText(t, "weapon_fav", hits, { weapon: label, n: formatNumber(hits, lang) }));
+    }
+  }
+
+  var SERVER_COUNTS = [
+    ["deathsFall", "srv_fall"], ["deathsDrown", "srv_drown"], ["deathsBlast", "srv_blast"],
+    ["deathsCrowbar", "srv_crowbar"], ["teamkills", "srv_teamkills"]
+  ];
+
+  function serverFacts(facts, lang, t, config, out) {
+    var totals = isObject(facts.totals) ? facts.totals : {};
+    var i;
+    var n;
+    for (i = 0; i < SERVER_COUNTS.length; i++) {
+      n = Math.round(count(totals[SERVER_COUNTS[i][0]]));
+      if (n >= 1) out.push(factText(t, SERVER_COUNTS[i][1], n, { n: formatNumber(n, lang) }));
+    }
+    n = Math.round(count(totals.distanceM) / 1000);
+    if (n >= 1) out.push(factText(t, "srv_distance", n, { km: formatNumber(n, lang) }));
+    n = Math.round(count(totals.minutes) / 60);
+    if (n >= 1) out.push(factText(t, "srv_hours", n, { h: formatNumber(n, lang) }));
+    var tm = facts.topMap;
+    if (isObject(tm) && typeof tm.name === "string" && tm.name && typeof tm.month === "string" && MONTH_RE.test(tm.month)) {
+      var shown = typeof tm.displayName === "string" && trim(tm.displayName) ? trim(tm.displayName) : tm.name;
+      out.push(format(t.srv_map, { month: t["month_" + Number(tm.month.slice(5))], map: shorten(shown, NAME_MAX) }));
+    }
+    var tw = facts.topWeapon;
+    if (isObject(tw) && typeof tw.class === "string" && tw.class && Math.round(count(tw.hits)) >= 1) {
+      out.push(format(t.srv_weapon, { weapon: shorten(weaponLabel(tw.class, tw.name, lang, config.weaponNames), NAME_MAX) }));
+    }
+  }
+
+  // Finished sentences for the "useless facts" card. Only values of at least 1 after rounding; without
+  // activity only server facts; without both an empty list.
+  function buildFacts(opts) {
+    var out = [];
+    if (!opts) return out;
+    var lang = opts.lang;
+    var t = opts.t;
+    var config = opts.config;
+    if (isObject(opts.activity)) playerFacts(opts.activity, lang, t, config, out);
+    if (isObject(opts.facts)) serverFacts(opts.facts, lang, t, config, out);
     return out;
+  }
+
+  var PER_ROW = 5;
+
+  // Rows to start with: five places per row, at most maxSlots places.
+  function onlineRows(n, maxSlots) {
+    var c = Math.min(count(n), maxSlots);
+    return c > 0 ? Math.ceil(c / PER_ROW) : 0;
+  }
+
+  // Places shown and the rest; when not everyone fits, the last place becomes the "+N" place.
+  function onlineSlots(n, rows) {
+    var c = Math.floor(count(n));
+    if (c < 1 || !(rows >= 1)) return null;
+    var slots = Math.floor(rows) * PER_ROW;
+    if (c <= slots) return { shown: c, more: 0 };
+    return { shown: slots - 1, more: c - (slots - 1) };
+  }
+
+  function onlineView(data, rows) {
+    if (!isObject(data) || !isList(data.players)) return null;
+    var tiles = [];
+    for (var i = 0; i < data.players.length; i++) {
+      var p = data.players[i];
+      if (!isObject(p) || typeof p.name !== "string" || !trim(p.name)) continue;
+      tiles.push({ name: trim(p.name), avatar: isHttps(p.avatar) ? p.avatar : "", staff: p.staff === true });
+    }
+    var total = typeof data.count === "number" && isFinite(data.count) && data.count >= 0 ? Math.floor(data.count) : tiles.length;
+    if (total < 1 || !tiles.length) return null;
+    // The places follow the real count; players without a profile have no tile but still count in "+N".
+    var slots = onlineSlots(Math.max(total, tiles.length), rows);
+    if (!slots) return null;
+    var shown = Math.min(slots.shown, tiles.length);
+    return { count: total, tiles: tiles.slice(0, shown), more: Math.max(total - shown, 0) };
+  }
+
+  // Random order in rounds: every index once per round, never the same index twice in a row.
+  // avoid: the index shown just before a new list was set; it does not come first.
+  function createShuffle(n, rnd, avoid) {
+    var order = [];
+    var pos = 0;
+    var last = typeof avoid === "number" ? avoid : -1;
+
+    function reshuffle() {
+      var i;
+      order = [];
+      for (i = 0; i < n; i++) order.push(i);
+      for (i = n - 1; i > 0; i--) {
+        var k = Math.min(Math.floor(rnd() * (i + 1)), i);
+        var tmp = order[i];
+        order[i] = order[k];
+        order[k] = tmp;
+      }
+      if (n > 1 && order[0] === last) {
+        order[0] = order[n - 1];
+        order[n - 1] = last;
+      }
+      pos = 0;
+    }
+
+    return {
+      next: function () {
+        if (!(n > 0)) return -1;
+        if (pos >= order.length) reshuffle();
+        last = order[pos];
+        pos++;
+        return last;
+      }
+    };
   }
 
   function normalizeActivity(data) {
@@ -243,7 +473,8 @@ var Core = (function () {
     return {
       totalMinutes: data.totalMinutes,
       lastSeen: typeof data.lastSeen === "string" && dayNumber(data.lastSeen) !== null ? data.lastSeen : null,
-      days: days
+      days: days,
+      stats: isObject(data.stats) ? data.stats : null
     };
   }
 
@@ -293,7 +524,15 @@ var Core = (function () {
     parseQuery: parseQuery,
     isSteamId64: isSteamId64,
     isHttps: isHttps,
-    selectStaff: selectStaff,
+    mapTitle: mapTitle,
+    formatNumber: formatNumber,
+    buildFacts: buildFacts,
+    routePhrase: routePhrase,
+    weaponLabel: weaponLabel,
+    onlineRows: onlineRows,
+    onlineSlots: onlineSlots,
+    onlineView: onlineView,
+    createShuffle: createShuffle,
     normalizeActivity: normalizeActivity,
     shortFileName: shortFileName
   };

@@ -1,0 +1,359 @@
+// Smoke tests for the GMod glue (autorun and the parts under lua/loadingscreen_report/) against a
+// fake GMod: hooks, timers, HTTP and files are recorded, nothing leaves the process. They catch typos
+// and wrong wiring; the rules themselves are tested in logic.test.js. Real GMod (LuaJIT) is only
+// reached by the run on the test server.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createLogic } from "./lua.js";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "lua");
+
+const FAKE_GMOD = String.raw`
+  SERVER = true
+  _files, _json, _hooks, _timers, _simple, _http, _log = {}, {}, {}, {}, {}, {}, {}
+  _humans, _weapons, _tick, _now, _round = {}, {}, 1, 1000, 0
+  ROUND_ACTIVE = 3
+  DMG_CRUSH, DMG_BULLET, DMG_SLASH, DMG_BURN, DMG_FALL, DMG_BLAST, DMG_CLUB, DMG_DROWN, DMG_BLAST_SURFACE = 1, 2, 4, 8, 32, 64, 128, 16384, 134217728
+  MOVETYPE_WALK = 2
+  function MsgN(s) _log[#_log + 1] = s end
+  function isstring(v) return type(v) == "string" end
+  function istable(v) return type(v) == "table" end
+  function isnumber(v) return type(v) == "number" end
+  function IsValid(e) return e ~= nil and e ~= false and e.invalid ~= true end
+  function GetRoundState() return _round end
+  function string.TrimRight(s, c) return (s:gsub(c .. "+$", "")) end
+  os.time = function() return _now end
+  hook = { Add = function(ev, name, fn) _hooks[ev] = _hooks[ev] or {}; _hooks[ev][name] = fn end }
+  function callHook(ev, ...) for _, fn in pairs(_hooks[ev] or {}) do fn(...) end end
+  timer = {
+    Create = function(name, delay, reps, fn) _timers[name] = { delay = delay, fn = fn } end,
+    Simple = function(delay, fn) _simple[#_simple + 1] = { delay = delay, fn = fn } end,
+  }
+  file = {
+    Exists = function(p) return _files[p] ~= nil end,
+    Read = function(p) return _files[p] end,
+    Write = function(p, c) _files[p] = c end,
+    Delete = function(p) _files[p] = nil end,
+    CreateDir = function() end,
+  }
+  util = { TableToJSON = json, JSONToTable = function(s) return _json[s] end }
+  HTTP = function(req) _http[#_http + 1] = req end
+  game = { GetMap = function() return "ttt_test" end }
+  player = { GetHumans = function() return _humans end, GetAll = function() return _humans end }
+  engine = { TickCount = function() return _tick end }
+  weapons = { GetStored = function(c) return _weapons[c] end }
+
+  function pid(i) return "7656119" .. string.format("%010d", 8000000000 + i) end
+  function mkPlayer(id, o)
+    o = o or {}
+    local p = { team = o.team, weapon = o.weapon, bot = o.bot or false }
+    function p.IsPlayer() return true end
+    function p.IsBot() return p.bot end
+    function p.EntIndex() return o.index or 1 end
+    function p.IsWeapon() return false end
+    function p.GetClass() return "player" end
+    function p.SteamID64() return id end
+    function p.GetActiveWeapon() return p.weapon end
+    function p.IsInTeam(self, other) return self.team ~= nil and self.team == other.team end
+    return p
+  end
+  function mkWeapon(class)
+    return { IsPlayer = function() return false end, IsWeapon = function() return true end, GetClass = function() return class end }
+  end
+  WORLD = { IsPlayer = function() return false end, IsWeapon = function() return false end, GetClass = function() return "worldspawn" end }
+  function mkDamage(mask, attacker, inflictor)
+    return { GetDamageType = function() return mask end, GetAttacker = function() return attacker end, GetInflictor = function() return inflictor end }
+  end
+
+  function include(path)
+    local name = path:match("([%w_]+)%.lua$")
+    return assert(load(_G["SRC_" .. name], "@" .. name))()
+  end
+  -- The module under test sits in the global "logic" of the harness; include() hands it out again.
+  SRC_logic = LOGIC_SOURCE
+  _files["loadingscreen/config.json"] = "CFG"
+  _json["CFG"] = { url = "https://service.example/", token = "secret" }
+  function startAddon()
+    assert(load(SRC_autorun, "@autorun"))()
+    callHook("InitPostEntity")
+  end
+  function tick() _timers["loadingscreen_report"].fn() end
+  function bodies()
+    local out = {}
+    for i, req in ipairs(_http) do out[i] = req.body end
+    return out
+  end
+`;
+
+async function glue() {
+  const L = await createLogic();
+  const sources = { autorun: join(root, "autorun", "server", "sv_loadingscreen_report.lua") };
+
+  for (const file of readdirSync(join(root, "loadingscreen_report"))) {
+    if (file !== "logic.lua") sources[file.replace(/\.lua$/, "")] = join(root, "loadingscreen_report", file);
+  }
+
+  for (const [name, path] of Object.entries(sources)) L.lua.global.set(`SRC_${name}`, readFileSync(path, "utf8"));
+  await L.lua.doString(FAKE_GMOD);
+
+  const parsed = async () => (await L.run(`return bodies()`)).map((b) => JSON.parse(b));
+  return { L, parsed };
+}
+
+async function gt(name, fn) {
+  test(name, async () => {
+    const g = await glue();
+    try {
+      await fn(g);
+    } finally {
+      g.L.close();
+    }
+  });
+}
+
+gt("the autorun loads every part and a missing config disables reporting", async ({ L }) => {
+  const r = await L.run(`
+    _files["loadingscreen/config.json"] = nil
+    startAddon()
+    return { #_http, #_simple, _timers["loadingscreen_report"] == nil, _log[1] }
+  `);
+  assert.deepEqual(r.slice(0, 3), [0, 0, true]);
+  assert.match(r[3], /no config\.json/);
+});
+
+gt("a tick sends the play time first, then the extras with the minutes per map", async ({ L, parsed }) => {
+  await L.run(`
+    startAddon()
+    callHook("PlayerInitialSpawn", mkPlayer(pid(1)))
+    callHook("PlayerInitialSpawn", mkPlayer("90071996842377216", { bot = true }))
+    _now = _now + 6 * 60
+    tick()
+  `);
+  const bodies = await parsed();
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(bodies[0], { players: [{ id: "76561198000000001", minutes: 6 }] });
+  assert.deepEqual(bodies[1], { mapMinutes: [{ map: "ttt_test", minutes: 6 }] });
+  const req = await L.run(`return { _http[1].url, _http[1].headers["Authorization"], _http[1].method }`);
+  assert.deepEqual(req, ["https://service.example/v1/ingest", "Bearer secret", "POST"]);
+});
+
+gt("a rejected play time report drops the minutes, a failed one keeps them", async ({ L, parsed }) => {
+  await L.run(`
+    startAddon()
+    callHook("PlayerInitialSpawn", mkPlayer(pid(1)))
+    _now = _now + 3 * 60
+    tick()
+    _http[1].success(503) -- play time: stays buffered
+    _http[2].failed() -- extras: stays buffered, try 1
+    tick()
+  `);
+  let bodies = await parsed();
+  assert.equal(bodies.length, 4);
+  assert.deepEqual(bodies[2], { players: [{ id: "76561198000000001", minutes: 3 }] });
+  assert.deepEqual(bodies[3], { mapMinutes: [{ map: "ttt_test", minutes: 3 }] });
+
+  await L.run(`
+    _http[3].success(400) -- play time: dropped
+    _http[4].success(400) -- extras: dropped
+    tick()
+  `);
+  bodies = await parsed();
+  assert.equal(bodies.length, 4, "nothing is sent again after 400");
+  const log = await L.run(`return _log`);
+  assert.ok(log.some((l) => /player report rejected \(400\)/.test(l)));
+  assert.ok(log.some((l) => /extras report rejected \(400\)/.test(l)));
+});
+
+gt("counters: death kinds, first death, teamkills, hits once per tick, weapon names", async ({ L, parsed }) => {
+  await L.run(`
+    _weapons.weapon_ttt_m16 = { PrintName = "M16" }
+    _weapons.weapon_zm_improvised = { PrintName = "crowbar_name" }
+    startAddon()
+    _round = ROUND_ACTIVE
+    callHook("TTTBeginRound")
+    local a, b, c = mkPlayer(pid(1), { team = "inno" }), mkPlayer(pid(2), { team = "inno" }), mkPlayer(pid(3), { team = "traitor" })
+    local m16 = mkWeapon("weapon_ttt_m16")
+    -- a is pushed off a ledge by b with the crowbar in hand: a fall, first death of the round
+    b.weapon = mkWeapon("weapon_zm_improvised")
+    callHook("DoPlayerDeath", a, b, mkDamage(DMG_FALL, b, WORLD))
+    -- c shoots b with the m16 twice in one tick, then once more in the next tick
+    callHook("PostEntityTakeDamage", b, mkDamage(DMG_BULLET, c, m16), true)
+    callHook("PostEntityTakeDamage", b, mkDamage(DMG_BULLET, c, m16), true)
+    _tick = 2
+    callHook("PostEntityTakeDamage", b, mkDamage(DMG_BULLET, c, m16), true)
+    callHook("PostEntityTakeDamage", b, mkDamage(DMG_BULLET, c, m16), false) -- no damage taken
+    callHook("PostEntityTakeDamage", b, mkDamage(DMG_FALL, c, c), true) -- fall never counts as a hit
+    -- b drowns, c kills a teammate? no: b was killed by c (other team), then a bot kills c
+    callHook("DoPlayerDeath", b, c, mkDamage(DMG_BULLET, c, m16))
+    local bot = mkPlayer("90071996842377216", { bot = true })
+    callHook("DoPlayerDeath", c, bot, mkDamage(DMG_BLAST, bot, WORLD))
+    -- a teamkill: c's teammate d is shot by c
+    local d = mkPlayer(pid(4), { team = "traitor" })
+    callHook("DoPlayerDeath", d, c, mkDamage(DMG_BULLET, c, m16))
+    -- outside the round nothing counts
+    _round = 0
+    callHook("DoPlayerDeath", b, WORLD, mkDamage(DMG_DROWN, WORLD, WORLD))
+    tick()
+  `);
+  const bodies = await parsed();
+  const extras = bodies.find((b) => b.stats);
+  assert.ok(extras, "an extras report was sent");
+  const byId = Object.fromEntries(extras.stats.map((s) => [s.id.slice(-1), s]));
+  assert.equal(byId["1"].deathsFall, 1);
+  assert.equal(byId["1"].firstDeaths, 1);
+  assert.equal(byId["2"].deathsFall, 0);
+  assert.equal(byId["2"].firstDeaths, 0);
+  assert.equal(byId["3"].teamkills, 1);
+  assert.deepEqual(byId["3"].weaponHits, [{ class: "weapon_ttt_m16", hits: 2 }]);
+  assert.equal(byId["3"].deathsBlast, 0, "a death with a bot involved counts no kind");
+  assert.deepEqual(extras.weapons, [{ class: "weapon_ttt_m16", name: "M16" }]);
+});
+
+gt("a bot as the first victim means nobody is first this round; a human killed by a bot can be first", async ({ L, parsed }) => {
+  await L.run(`
+    startAddon()
+    _round = ROUND_ACTIVE
+    callHook("TTTBeginRound")
+    local bot = mkPlayer("90071996842377216", { bot = true })
+    local a = mkPlayer(pid(1))
+    callHook("DoPlayerDeath", bot, WORLD, mkDamage(DMG_FALL, WORLD, WORLD))
+    callHook("DoPlayerDeath", a, WORLD, mkDamage(DMG_FALL, WORLD, WORLD))
+    callHook("TTTBeginRound")
+    callHook("DoPlayerDeath", a, bot, mkDamage(DMG_BULLET, bot, WORLD))
+    tick()
+  `);
+  const extras = (await parsed()).find((b) => b.stats);
+  assert.equal(extras.stats[0].firstDeaths, 1);
+  assert.equal(extras.stats[0].deathsFall, 1);
+});
+
+gt("distance: one sample per second counts a walked step, not a jump", async ({ L, parsed }) => {
+  await L.run(`
+    startAddon()
+    local p = mkPlayer(pid(1))
+    local x, ground = 0, true
+    p.IsTerror = function() return true end
+    p.GetMoveType = function() return MOVETYPE_WALK end
+    p.InVehicle = function() return false end
+    p.OnGround = function() return ground end
+    p.GetPos = function() return { x = x, y = 0, z = 0 } end
+    _humans = { p }
+    local sample = _timers["loadingscreen_report_distance"].fn
+    sample() -- reference point
+    x = 1000; sample() -- 1000 units = 19.05 m
+    x = 1100; ground = false; sample() -- in the air: no count
+    x = 1200; ground = true; sample() -- previous sample was in the air: no count
+    x = 1300; sample() -- 100 units = 1.905 m
+    tick()
+  `);
+  const extras = (await parsed()).find((b) => b.stats);
+  assert.equal(extras.stats[0].distanceM, 1);
+});
+
+gt("online: first report after 120 s even when empty, changes after 15 s, sign of life with players", async ({ L, parsed }) => {
+  await L.run(`
+    startAddon()
+    callHook("PlayerInitialSpawn", mkPlayer(pid(2))) -- before the first report: ignored as a trigger
+  `);
+  assert.equal(await L.run(`return _timers["loadingscreen_report_online_change"] == nil`), true);
+  await L.run(`
+    local first
+    for _, s in ipairs(_simple) do if s.delay == 120 then first = s end end
+    first.fn()
+    callHook("PlayerInitialSpawn", mkPlayer(pid(1)))
+    callHook("PlayerInitialSpawn", mkPlayer("90071996842377216", { bot = true }))
+    _timers["loadingscreen_report_online_change"].fn()
+    tick()
+  `);
+  const online = (await parsed()).filter((b) => b.online);
+  assert.deepEqual(online[0], { online: ["76561198000000002"] });
+  assert.deepEqual(online[1], { online: ["76561198000000001", "76561198000000002"] });
+  assert.deepEqual(online[2], online[1]);
+  assert.equal(await L.run(`return _timers["loadingscreen_report_online_change"].delay`), 15);
+});
+
+gt("maps: the display names go out once, nothing without a usable file", async ({ L, parsed }) => {
+  await L.run(`
+    _files["enhancedmapvote/maps.json"] = "MAPS"
+    _json["MAPS"] = { TTT_B = { displayName = "Bravo" }, ttt_a = { displayName = "Alpha" }, ttt_none = {} }
+    startAddon()
+    for _, s in ipairs(_simple) do if s.delay == 15 then s.fn() end end
+    _http[#_http].failed() -- retried after 60 s
+  `);
+  assert.equal(await L.run(`return #_simple`), 4); // 5 s play time, 120 s online, 15 s maps, 60 s retry
+  assert.deepEqual((await parsed()).filter((b) => b.maps)[0], {
+    maps: [
+      { name: "ttt_a", displayName: "Alpha" },
+      { name: "ttt_b", displayName: "Bravo" },
+    ],
+  });
+});
+
+gt("maps: a missing file sends nothing", async ({ L, parsed }) => {
+  await L.run(`
+    startAddon()
+    for _, s in ipairs(_simple) do if s.delay == 15 then s.fn() end end
+  `);
+  assert.equal((await parsed()).filter((b) => b.maps).length, 0);
+});
+
+gt("countBots in config.json lets bots count in counters, distance and online", async ({ L, parsed }) => {
+  await L.run(`
+    _json["CFG"].countBots = true
+    startAddon()
+    _round = ROUND_ACTIVE
+    callHook("TTTBeginRound")
+    local bot = mkPlayer("90071996842377216", { bot = true })
+    callHook("PlayerInitialSpawn", bot)
+    callHook("DoPlayerDeath", bot, WORLD, mkDamage(DMG_DROWN, WORLD, WORLD))
+    local first
+    for _, s in ipairs(_simple) do if s.delay == 120 then first = s end end
+    first.fn()
+    tick()
+  `);
+  const bodies = await parsed();
+  const extras = bodies.find((b) => b.stats);
+  assert.equal(extras.stats[0].id, "76561190000000001");
+  assert.equal(extras.stats[0].deathsDrown, 1);
+  assert.equal(extras.stats[0].firstDeaths, 1);
+  assert.deepEqual(bodies.find((b) => b.online), { online: ["76561190000000001"] });
+});
+
+gt("without countBots, bot IDs in pending.json and pending_stats.json are dropped and never sent (C1)", async ({ L, parsed }) => {
+  await L.run(`
+    local bot = "76561190000000007"
+    _files["loadingscreen/pending.json"] = "PENDING"
+    _json["PENDING"] = { { id = bot, minutes = 5 }, { id = pid(1), minutes = 2 } }
+    _files["loadingscreen/pending_stats.json"] = "PSTATS"
+    _json["PSTATS"] = { stats = { { id = bot, teamkills = 3 }, { id = pid(1), teamkills = 1 } }, maps = {} }
+    startAddon()
+    for _, s in ipairs(_simple) do if s.delay == 5 then s.fn() end end
+    tick()
+  `);
+  const bodies = await parsed();
+  assert.deepEqual(bodies[0], { players: [{ id: "76561198000000001", minutes: 2 }] });
+  const extras = bodies.find((b) => b.stats);
+  assert.deepEqual(extras.stats.map((s) => s.id), ["76561198000000001"]);
+  assert.ok(!JSON.stringify(bodies).includes("76561190000000007"));
+});
+
+gt("shutdown saves minutes and extras, nothing else is sent", async ({ L }) => {
+  const r = await L.run(`
+    startAddon()
+    _round = ROUND_ACTIVE
+    local p = mkPlayer(pid(1))
+    callHook("PlayerInitialSpawn", p)
+    callHook("DoPlayerDeath", p, WORLD, mkDamage(DMG_DROWN, WORLD, WORLD))
+    _now = _now + 90
+    callHook("ShutDown")
+    return { #_http, _files["loadingscreen/pending.json"], _files["loadingscreen/pending_stats.json"] }
+  `);
+  assert.equal(r[0], 0);
+  assert.deepEqual(JSON.parse(r[1]), [{ id: "76561198000000001", minutes: 2 }]);
+  const saved = JSON.parse(r[2]);
+  assert.equal(saved.stats[0].deathsDrown, 1);
+  assert.deepEqual(saved.maps, [{ map: "ttt_test", minutes: 2, tries: 0 }]);
+});

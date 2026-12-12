@@ -2,5 +2,5 @@
 	"title": "Loadingscreen Report",
 	"type": "servercontent",
 	"tags": [ "fun" ],
-	"ignore": [ "*.psd", "*.vcproj", "*.svn*" ]
+	"ignore": [ "*.psd", "*.vcproj", "*.svn*", "package*.json", "test/*", "node_modules/*" ]
 }
