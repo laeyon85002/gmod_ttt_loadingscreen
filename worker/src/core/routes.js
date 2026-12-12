@@ -4,6 +4,9 @@ const ROUTES = [
   { pattern: /^\/v1\/profiles$/, method: "GET", route: "profiles" },
   { pattern: /^\/v1\/activity\/([^/]+)$/, method: "GET", route: "activity" },
   { pattern: /^\/v1\/staff$/, method: "GET", route: "staff" },
+  { pattern: /^\/v1\/facts$/, method: "GET", route: "facts" },
+  { pattern: /^\/v1\/online$/, method: "GET", route: "online" },
+  { pattern: /^\/v1\/maps\/([^/]+)$/, method: "GET", route: "map" },
   { pattern: /^\/v1\/ingest$/, method: "POST", route: "ingest" },
 ];
 
