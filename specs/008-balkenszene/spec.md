@@ -1,8 +1,8 @@
-# Spec 008: Ladebalken als Mini-Szene
+# Spec 008: Ladebalken als Mini-Szene mit Ereignissen
 
 **Branch**: `008-balkenszene`
 **Angelegt**: 2026-12-12
-**Umfang**: Stufe M. Geschätzt etwa 200 Zeilen in einer Schicht (Seite, SVG und CSS), davon etwa 60 Tests. Kein Risikomerkmal.
+**Umfang**: Stufe M (obere Grenze, Review Opus). Geschätzt etwa 450 Zeilen mit den Ereignissen aus R6, vorher 200 Zeilen in einer Schicht (Seite, SVG und CSS), davon etwa 60 Tests. Kein Risikomerkmal.
 **Reihenfolge**: Die Umsetzung kommt nach 007 und nach Paket S von 005, weil alle dieselben Dateien unter `site/` ändern.
 
 **Auslöser**: Leon hat am 2026-12-12 diese Idee aus der Liste gewählt.
@@ -31,6 +31,22 @@ Auf dem Ladebalken läuft eine kleine Szene. Ein Innocent läuft an der Spitze d
   - Sie läuft nur per CSS-Animation oder `requestAnimationFrame` und hält an, solange sich nichts bewegt.
   - Bei `prefers-reduced-motion` stehen die Figuren ohne Laufanimation.
 - **R5:** Nur ES5, Chrome 86 (CEF), Cache-Version erhöhen.
+- **R6 Balken-Ereignisse (Leon, 2026-12-12):**
+  - Ob ein Ladevorgang ein Ereignis bekommt, entscheidet der Zufall. Leon hat „Zufällig.“ gewählt. Die Wahrscheinlichkeit steht in `CONFIG.events.chance`, Standard 0,33.
+  - Je Laden höchstens ein Ereignis. Welches es wird, entscheidet ebenfalls der Zufall.
+  - Jedes Ereignis dauert höchstens etwa 5 s. Danach zeigen Balken und Prozentzahl wieder den echten Stand. Die Anzeige überholt den echten Stand nie dauerhaft.
+  - Gilt für alle Spieler, auch für die Trollliste.
+  - Jedes Ereignis hat mindestens drei Sprüche in de und en, augenzwinkernd, die Pointe am Satzende.
+  - Die Ereignisse:
+    1. **Rückwärts-Laden:** Der Balken startet bei 100 % und läuft auf 0 herunter („Heute laden wir mal von hinten.“), dann echter Stand.
+    2. **Rückschlag:** Bei etwa 60 % fällt der Balken auf 20 % zurück („Eine Datei hatte Heimweh.“).
+    3. **Falsches Ende:** Die Anzeige springt auf „100 % – fertig!“, kurz danach „War nur Spaß.“, dann echter Stand.
+    4. **107 %:** Der Balken läuft über den Rand hinaus („Wir geben heute 107 %.“).
+    5. **Windows-Restzeit:** Über dem Balken springt eine Restzeit: „Noch 3 Minuten … noch 2 Stunden … noch 4 Sekunden.“
+    6. **Traitor schneidet durch** (mit Szene): Das Stück rechts vom Schnitt fällt herunter, der Fortschritt springt zurück. Ein Detective kommt und klebt es wieder an.
+    7. **Innocent stolpert** (mit Szene): Der Innocent fällt hin, der Balken kippt ein Stück zurück, und der Traitor hilft ihm verdächtig freundlich auf.
+  - Mit dem Ereignis spielt nur die Anzeige. Die echten Werte aus `SetFilesNeeded`/`SetStatusChanged` laufen weiter und gelten danach sofort.
+  - Demo: `?event=<name>` erzwingt ein Ereignis, nur mit `demo=1`. Namen: `rueckwaerts`, `rueckschlag`, `falschesende`, `ueberlauf`, `restzeit`, `schnitt`, `stolpern`.
 
 ## Akzeptanzkriterien (Tests zuerst)
 
@@ -40,5 +56,11 @@ Auf dem Ladebalken läuft eine kleine Szene. Ein Innocent läuft an der Spitze d
   - Beide bleiben im Balken, auch bei 0 % und 100 %.
 - **A2:** Zustandsautomat laufen, stehen, umschauen, Pointe. Stillstand wird nach n Sekunden erkannt (Ersatz-Uhr). Die Pointe kommt genau einmal.
 - **A3:** Das Ende wird mit Ersatz-Zufall gewählt, alle Enden sind erreichbar, die Texte gibt es in de und en.
-- **A4:** Vorschaubilder 1920×1080 und 1280×720 bei 0 %, 40 %, 90 % und 100 % sowie bei jeder Pointe. Gemessen wird, dass nichts Prozentzahl, Status und Kartennamen überdeckt.
+- **A3b Ereignisse:**
+  - Der Zufall gibt mit `chance` kein Ereignis oder genau eins. Alle sieben Ereignisse sind erreichbar.
+  - Jede Anzeige-Kurve endet spätestens nach 5,5 s auf dem echten Stand, mit Ersatz-Uhr.
+  - Ändert sich der echte Stand während des Ereignisses, gilt danach der neue Wert.
+  - `?event=` wirkt nur mit `demo=1`.
+  - Sprüche in de und en vollständig.
+- **A4:** Vorschaubilder je Ereignis in der Mitte des Ablaufs, dazu 1920×1080 und 1280×720 bei 0 %, 40 %, 90 % und 100 % sowie bei jeder Pointe. Gemessen wird, dass nichts Prozentzahl, Status und Kartennamen überdeckt.
 - **A5 (Leon):** Abnahme im Browser per Demo, bei der der Fortschritt in etwa 20 s durchläuft.
