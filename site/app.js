@@ -146,8 +146,9 @@
   function renderMusic() {
     if (!music) return;
     var s = music.state();
-    var text = s.blocked ? t.music_blocked : !s.on ? t.music_off : s.title;
-    var label = s.blocked ? t.music_blocked : s.on ? t.music_label_off : t.music_label_on;
+    var view = Core.musicView(s, t);
+    var text = view.text;
+    var label = view.label;
     var btn = $("musicBtn");
     btn.className = "musicbtn" + (s.on && !s.blocked ? "" : " off");
     btn.setAttribute("aria-pressed", s.on && !s.blocked ? "true" : "false");

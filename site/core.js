@@ -497,6 +497,14 @@ var Core = (function () {
     return track.title + " – " + track.artist;
   }
 
+  // What the music button shows. The card carries no song title (Leon, 2026-12-12); only the
+  // blocked hint appears as text. Title and artist stay in the tooltip as attribution.
+  function musicView(s, t) {
+    if (s.blocked) return { text: t.music_blocked, label: t.music_blocked };
+    var label = s.on ? t.music_label_off : t.music_label_on;
+    return { text: "", label: s.title ? label + " (" + s.title + ")" : label };
+  }
+
   // The saved on/off choice. Anything that goes wrong with the storage means "on" and no error.
   function createMusicStore(storage, key) {
     return {
@@ -766,6 +774,7 @@ var Core = (function () {
     pickTrack: pickTrack,
     musicVolume: musicVolume,
     musicTitle: musicTitle,
+    musicView: musicView,
     createMusicStore: createMusicStore,
     createMusicPlayer: createMusicPlayer,
     normalizeActivity: normalizeActivity,

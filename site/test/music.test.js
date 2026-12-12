@@ -352,3 +352,16 @@ test("the page has the music button inside the server card and an audio element"
   assert.ok(/id="musicBtn"/.test(brand));
   assert.ok(/id="musicTitle"/.test(brand));
 });
+
+test("musicView shows no song title on the card, only the blocked hint; the title stays in the tooltip", function () {
+  var t = { music_blocked: "B", music_label_off: "OFF", music_label_on: "ON" };
+  var on = Core.musicView({ on: true, blocked: false, title: "Lobby Time – Kevin MacLeod" }, t);
+  assert.strictEqual(on.text, "");
+  assert.strictEqual(on.label, "OFF (Lobby Time – Kevin MacLeod)");
+  var off = Core.musicView({ on: false, blocked: false, title: "Lobby Time – Kevin MacLeod" }, t);
+  assert.strictEqual(off.text, "");
+  assert.strictEqual(off.label, "ON (Lobby Time – Kevin MacLeod)");
+  var blocked = Core.musicView({ on: true, blocked: true, title: "" }, t);
+  assert.strictEqual(blocked.text, "B");
+  assert.strictEqual(blocked.label, "B");
+});
