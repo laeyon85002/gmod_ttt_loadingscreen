@@ -9,10 +9,13 @@ import { isFresh, planProfiles, mergeSteamResult, buildStaff } from "./core/prof
 import { berlinMonth, buildFacts } from "./core/facts.js";
 import { isOnlineFresh, buildOnline, EMPTY_ONLINE } from "./core/online.js";
 import { parseMapPath } from "./core/names.js";
+import { buildRolesAnswer } from "./core/roles.js";
 
 // Lifetimes (plan 002): stored copy of /v1/facts 10 min, delivered 5 min; /v1/online 15 s both.
+// Plan 005: /v1/roles 15 s both.
 const FACTS_STORE_S = 600;
 const ONLINE_S = 15;
+const ROLES_S = 15;
 
 const JSON_TYPE = "application/json; charset=utf-8";
 
@@ -162,6 +165,14 @@ export function createApp({ db, steam, missCache, profileCache, answers, now, sh
     return okText(text, ONLINE_S);
   }
 
+  async function roles() {
+    const cached = await answers.get("roles");
+    if (cached !== null) return okText(cached, ROLES_S);
+    const text = JSON.stringify(buildRolesAnswer(await db.getRoles()));
+    await answers.put("roles", text, ROLES_S);
+    return okText(text, ROLES_S);
+  }
+
   async function map(rawName) {
     const name = parseMapPath(rawName);
     if (name === null) return badRequest(true);
@@ -180,12 +191,13 @@ export function createApp({ db, steam, missCache, profileCache, answers, now, sh
     const t = now();
     // Stored data is read only for the reported fields that are diffed (plan 002, "Schreiben").
     const reads = ingestReads(report);
-    const [onlineIds, maps, weaponNames] = await Promise.all([
+    const [onlineIds, maps, weaponNames, storedRoles] = await Promise.all([
       reads.online ? db.getOnlineIds() : [],
       reads.maps ? db.getMaps() : new Map(),
       db.getWeaponNames(reads.weaponClasses),
+      reads.roles ? db.getRoles() : null,
     ]);
-    await db.applyIngest(planIngest(report, { today: berlinDay(t), now: t, onlineIds, maps, weaponNames }));
+    await db.applyIngest(planIngest(report, { today: berlinDay(t), now: t, onlineIds, maps, weaponNames, storedRoles }));
     return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
   }
 
@@ -210,6 +222,8 @@ export function createApp({ db, steam, missCache, profileCache, answers, now, sh
           return await online();
         case "map":
           return await map(match.id);
+        case "roles":
+          return await roles();
         default:
           return await ingest(request);
       }

@@ -97,6 +97,12 @@ export function createDb(d1) {
       return row && /^\d+$/.test(row.value) ? Number(row.value) : null;
     },
 
+    /** -> stored role list as JSON text (spec 005), or null */
+    async getRoles() {
+      const row = await d1.prepare("SELECT value FROM meta WHERE key = 'roles'").first();
+      return row && typeof row.value === "string" ? row.value : null;
+    },
+
     /** -> ids of the stored online list (for the diff on ingest) */
     async getOnlineIds() {
       const { results } = await d1.prepare("SELECT id FROM online").all();
@@ -141,7 +147,7 @@ export function createDb(d1) {
 
     /**
      * Books a write plan (core/ingest.js planIngest) in one batch; D1 runs a batch as one
-     * transaction. staff/online/maps null keep the stored data. Nothing to write -> no batch.
+     * transaction. staff/online/maps/roles null keep the stored data. Nothing to write -> no batch.
      */
     async applyIngest({
       today,
@@ -153,6 +159,7 @@ export function createDb(d1) {
       weapons = [],
       online = null,
       maps = null,
+      roles = null,
     }) {
       const stmts = [];
       const act = d1.prepare(
@@ -207,6 +214,14 @@ export function createDb(d1) {
           "INSERT INTO maps (name, display_name) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET display_name = excluded.display_name",
         );
         for (const m of maps.upsert) stmts.push(up.bind(m.name, m.displayName));
+      }
+      // Spec 005: the whole role list as one canonical text, replaced as a whole.
+      if (roles !== null) {
+        stmts.push(
+          d1
+            .prepare("INSERT INTO meta (key, value) VALUES ('roles', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+            .bind(roles),
+        );
       }
       if (stmts.length > 0) await d1.batch(stmts);
     },

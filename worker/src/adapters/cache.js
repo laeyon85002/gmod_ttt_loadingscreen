@@ -2,7 +2,8 @@
 //   createMissCache    ids Steam did not return
 //   createProfileCache profiles of ids that are neither players, staff nor online (A11: random ids
 //                      must not use up the daily D1 write limit)
-//   createAnswerCache  JSON answers of /v1/facts (600 s) and /v1/online (15 s), spec 002
+//   createAnswerCache  JSON answers of /v1/facts (600 s) and /v1/online (15 s), spec 002, and
+//                      /v1/roles (15 s), spec 005
 // Two layers: a Map per isolate (cheap, also where the Cache API does nothing, e.g. on
 // workers.dev) and the Cache API of the data center (survives new isolates; works on the
 // custom domain ls.klabz.de). Cache failures are ignored.

@@ -3,6 +3,7 @@
 //   SMOKE_INGEST_TOKEN=... node scripts/smoke.mjs <base-url> --write
 // --write books test minutes and replaces the staff list: only for local databases.
 // Spec 002: also /v1/facts, /v1/online, /v1/maps/ttt_talsperre; --write sends a report with all fields.
+// Spec 005: also /v1/roles; --write sends a role report and expects it there (needs an empty answer cache).
 // The token is read from the environment and never printed.
 
 const base = (process.argv[2] || "http://127.0.0.1:8799").replace(/\/$/, "");
@@ -123,6 +124,40 @@ check("map answers 200", map.status === 200, `status ${map.status}`);
 check("map has name", map.json?.name === "ttt_talsperre", map.text);
 if (write) check("map display name stored", map.json?.displayName === "Talsperre", map.text);
 check("400 for bad map name", (await call("GET", "/v1/maps/ttt%20x")).status === 400);
+
+// ---- spec 005: mode and roles ----
+// With --write the role report goes out before the first GET, so the 15 s answer cache is still empty.
+
+const ROLES = {
+  mode: "TTT2",
+  list: [
+    { name: "traitor", team: "traitors", de: "Verräter", en: "Traitor", color: [180, 49, 49] },
+    { name: "innocent", team: "innocents", de: "Unschuldiger", en: "Innocent", color: [80, 173, 59] },
+    { name: "serialkiller", team: "serialkillers", color: [49, 105, 109] },
+  ],
+};
+if (write) {
+  const good = await call("POST", "/v1/ingest", { body: JSON.stringify({ roles: ROLES }), auth: "Bearer " + token });
+  check("ingest with roles is 204", good.status === 204, `status ${good.status}`);
+  const bad = await call("POST", "/v1/ingest", {
+    body: JSON.stringify({ roles: { ...ROLES, list: [{ name: "Traitor", color: [1, 2, 3] }] } }),
+    auth: "Bearer " + token,
+  });
+  check("ingest with invalid roles is 400", bad.status === 400, `status ${bad.status}`);
+}
+const roles = await call("GET", "/v1/roles");
+check("roles answers 200", roles.status === 200, `status ${roles.status}`);
+check("roles has a list", Array.isArray(roles.json?.roles), roles.text.slice(0, 120));
+check("roles cache header", roles.headers.get("cache-control") === "max-age=15");
+check("roles CORS header", roles.headers.get("access-control-allow-origin") === "*");
+if (write) {
+  check(
+    "roles stored sorted by name",
+    roles.json?.mode === "TTT2" && JSON.stringify(roles.json.roles.map((r) => r.name)) === '["innocent","serialkiller","traitor"]',
+    roles.text.slice(0, 200),
+  );
+}
+check("405 for POST /v1/roles", (await call("POST", "/v1/roles", { body: "{}" })).status === 405);
 
 const profiles = await call("GET", `/v1/profiles?ids=${ID},${ID2}`);
 check("profiles answers 200", profiles.status === 200, `status ${profiles.status}`);
