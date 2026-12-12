@@ -75,7 +75,7 @@ test("A1: the config has no flight maximum, the wiring has no end of the listene
   assert.ok(!/fleeMax/.test(appSrc), "app.js does not read fleeMax");
   assert.ok(!/flee\.finished/.test(appSrc), "no finished() check");
   assert.ok(!/removeEventListener\("mousemove", onMouseMove/.test(appSrc), "the listener stays");
-  assert.ok(/now - lastMove < 40/.test(appSrc), "mousemove is still throttled");
+  assert.ok(/Core\.createTrailing\(\{\s*ms: 40,/.test(appSrc), "mousemove is still throttled");
   var fn = appSrc.slice(appSrc.indexOf("function onMouseMove"), appSrc.indexOf("function startButtonTroll"));
   assert.ok(fn.indexOf("Core.rectDistance(") >= 0 && fn.indexOf("Core.rectDistance(") < fn.indexOf("lockedRects()"), "distance first, then the measuring");
 });
@@ -551,7 +551,8 @@ test("A6 jitter: the knob always shakes by a few percent and is never below minG
     [0, 0.25, 0.5, 0.75, 1].forEach(function (r) {
       var v = Core.jitterValue(base, function () { return r; }, FLOOR, 0.05);
       assert.ok(v >= FLOOR - 1e-12 && v <= 1 + 1e-12, "base " + base + " rnd " + r + ": " + v);
-      assert.ok(Math.abs(v - Math.max(FLOOR, Math.min(1, base))) <= 0.05 + 1e-12 || v === FLOOR || v === 1, "close to the base");
+      // The base is clamped to minGain + amp .. 1 - amp first (review 007), so the value is near that clamped base.
+      assert.ok(Math.abs(v - Math.min(0.95, Math.max(FLOOR + 0.05, base))) <= 0.05 + 1e-12, "close to the clamped base");
     });
   });
   var rnd = lcg(21);

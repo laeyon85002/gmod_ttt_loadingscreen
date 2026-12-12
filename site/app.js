@@ -352,8 +352,9 @@
     box.appendChild(wrap);
     var min = CONFIG.troll.minGain;
     music.setGainMax(2);
-    input.value = String(Math.round(Core.leftLouderPos(music.gain(), min) * 100));
-    out.textContent = Core.percentText(music.gain());
+    var start = Core.leftLouderStart(music.gain(), min);
+    input.value = String(Math.round(start.pos * 100));
+    out.textContent = Core.percentText(start.gain);
     input.addEventListener("input", function () {
       var g = Core.leftLouderGain(Number(input.value) / 100, min);
       out.textContent = Core.percentText(g);
@@ -444,10 +445,13 @@
     var ball = el("div", "tball shy");
     box.appendChild(bar);
     box.appendChild(ball);
-    var pos = music.gain();
+    // Only full volume can be set, so the knob starts there (every other spot could not be grabbed).
+    var pos = Core.shyStart(music.gain());
     var held = false;
     var lastShy = 0;
+    var slipTimer = 0;
     ballPlace(ball, pos);
+    if (music.gain() !== pos) setGain(pos, true);
     ball.addEventListener("mousedown", function (e) {
       e.preventDefault();
       if (Core.shyGrabbable(pos)) held = true;
@@ -459,14 +463,22 @@
       var r = bar.getBoundingClientRect();
       var x = (e.clientX - r.left) / (r.width || 1);
       if (held) {
-        pos = Math.min(1, Math.max(0, x));
-      } else {
-        // Only a mouse at the bar counts; a mouse far above or below it leaves the knob alone.
-        if (Math.abs(e.clientY - (r.top + r.height / 2)) > 30) return;
-        var next = Core.shyMove(pos, x, 0.15);
-        if (next === pos) return;
-        pos = next;
+        // Pulled to the left the knob follows a moment, then slips ahead of the mouse back to the right and stays at 1.
+        ballPlace(ball, Math.min(1, Math.max(0, x)));
+        if (slipTimer) window.clearTimeout(slipTimer);
+        slipTimer = window.setTimeout(function () {
+          slipTimer = 0;
+          pos = Core.shyHeld(x, 0.15);
+          ballPlace(ball, pos);
+          setGain(pos, true);
+        }, 60);
+        return;
       }
+      // Only a mouse at the bar counts; a mouse far above or below it leaves the knob alone.
+      if (Math.abs(e.clientY - (r.top + r.height / 2)) > 30) return;
+      var next = Core.shyMove(pos, x, 0.15);
+      if (next === pos) return;
+      pos = next;
       ballPlace(ball, pos);
       setGain(pos, true);
     }, false);
@@ -712,8 +724,11 @@
   }
 
   var ghost = null;
-  var fleeTimer = null;
-  var lastMove = 0;
+  var lastMouse = null;
+  var winTimers = {
+    set: function (fn, ms) { return window.setTimeout(fn, ms); },
+    clear: function (id) { window.clearTimeout(id); }
+  };
 
   function pillHome() {
     var chip = $("soundChip");
@@ -724,16 +739,40 @@
     ghost = null;
   }
 
+  // The way home never leads under a resting mouse: the ghost marks the home place, the mouse is the last one seen.
+  var fleeHome = Core.createFleeHome({
+    near: CONFIG.troll.fleeNear,
+    returnMs: CONFIG.troll.fleeReturnMs,
+    timers: winTimers,
+    mouse: function () { return lastMouse; },
+    home: function () {
+      var r = (ghost || $("soundChip")).getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width, h: r.height };
+    },
+    onHome: pillHome
+  });
+
+  // Every mouse event is remembered; the throttled handler also runs for the last event of a burst.
+  var moveThrottle = Core.createTrailing({
+    ms: 40,
+    now: function () { return new Date().getTime(); },
+    timers: winTimers,
+    fn: function (m) { fleeStep(m); }
+  });
+
   function onMouseMove(e) {
-    var now = new Date().getTime();
     if (!flee) return;
-    if (now - lastMove < 40) return;
-    lastMove = now;
+    lastMouse = { x: e.clientX, y: e.clientY };
+    moveThrottle.call(lastMouse);
+  }
+
+  function fleeStep(mouse) {
+    if (!flee) return;
     var chip = $("soundChip");
     var r = chip.getBoundingClientRect();
     // The flight never ends, so the areas are only measured when the mouse is near enough to start a jump.
-    if (Core.rectDistance({ x: r.left, y: r.top, w: r.width, h: r.height }, { x: e.clientX, y: e.clientY }) >= CONFIG.troll.fleeNear) return;
-    var res = flee.move({ x: e.clientX, y: e.clientY }, {
+    if (Core.rectDistance({ x: r.left, y: r.top, w: r.width, h: r.height }, mouse) >= CONFIG.troll.fleeNear) return;
+    var res = flee.move(mouse, {
       vw: document.documentElement.clientWidth,
       vh: document.documentElement.clientHeight,
       x: r.left,
@@ -753,8 +792,7 @@
     chip.className = "soundpill away";
     chip.style.left = res.x + "px";
     chip.style.top = res.y + "px";
-    if (fleeTimer) window.clearTimeout(fleeTimer);
-    fleeTimer = window.setTimeout(pillHome, CONFIG.troll.fleeReturnMs);
+    fleeHome.arm();
   }
 
   function startButtonTroll(kind) {

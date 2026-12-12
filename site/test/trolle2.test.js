@@ -402,7 +402,7 @@ test("A3 loading mute: the bar runs fast to 99 percent and stays there", functio
   assert.strictEqual(Core.loadingPercent(NaN), 0);
 });
 
-test("A3 loading mute: the click shows the bar, a click on the bar says almost there, the music keeps playing", function () {
+test("A3 loading mute: the click shows the bar, a click on the bar says almost there, a second click resets it after 1.8 s, the music keeps playing", function () {
   var rig = makePlayer({});
   rig.player.start();
   rig.player.setReadOnly(true);
@@ -418,7 +418,11 @@ test("A3 loading mute: the click shows the bar, a click on the bar says almost t
   assert.strictEqual(troll.view().note, "Fast geschafft.");
   assert.strictEqual(rig.audio.volume, v0);
   troll.click();
-  assert.strictEqual(troll.view().bar, 99, "a second click does not restart the bar");
+  assert.strictEqual(troll.view().bar, 99, "a second click does not reset the bar at once: it waits at 99 percent");
+  rig.timers.advance(1799);
+  assert.strictEqual(troll.view().bar, 99, "still at 99 percent just before 1.8 s");
+  rig.timers.advance(1);
+  assert.strictEqual(troll.view().bar, 0, "after 1.8 s the second click has reset the bar to 0 (spec 007)");
 });
 
 test("A3 rubber band: ends at 1, always within 0..1 (no swinging since spec 007, see trolle3.test.js)", function () {
@@ -652,7 +656,7 @@ var htmlSrc = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 test("R4/R6: app.js animates only with requestAnimationFrame, throttles mousemove and has no way out", function () {
   var section = appSrc.slice(appSrc.indexOf("volume slider and pranks"), appSrc.indexOf("function startMusic"));
   assert.ok(!/setInterval/.test(section), "no permanent timer in the prank code");
-  assert.ok(/now - lastMove < 40/.test(appSrc), "mousemove is throttled");
+  assert.ok(/Core\.createTrailing\(\{\s*ms: 40,/.test(appSrc), "mousemove is throttled (with a trailing call, review 007)");
   assert.ok(/Core\.funPlan\(/.test(appSrc) && /Core\.createButtonTroll\(/.test(appSrc));
   assert.ok(/minGain: CONFIG\.troll\.minGain/.test(appSrc), "the wrong button gets the floor");
   assert.ok(/music\.setReadOnly\(true\)/.test(appSrc) && /music\.setFloor\(CONFIG\.troll\.minGain\)/.test(appSrc));

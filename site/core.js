@@ -688,6 +688,13 @@ var Core = (function () {
     return clamp01((LEFT_LOUDER_MAX - g) / (LEFT_LOUDER_MAX - lo));
   }
 
+  // The start of the left-louder slider: the knob position of a stored volume and the gain that position stands for
+  // (a stored value below minGain shows as minGain).
+  function leftLouderStart(gain, minGain) {
+    var pos = leftLouderPos(gain, minGain);
+    return { pos: pos, gain: leftLouderGain(pos, minGain) };
+  }
+
   // The shown value: 1.8 -> "180 %".
   function percentText(gain) {
     return Math.round((typeof gain === "number" && isFinite(gain) ? gain : 0) * 100) + " %";
@@ -751,10 +758,14 @@ var Core = (function () {
   }
 
   // The shaking knob: the base value plus or minus amp, never below min and never above 1.
+  // The base is clamped to min + amp .. 1 - amp first, so the knob still moves at a quiet or a full base (spec 007, review).
   function jitterValue(base, rnd, min, amp) {
     var lo = typeof min === "number" && isFinite(min) ? clamp01(min) : 0;
     var a = typeof amp === "number" ? amp : 0.05;
     var b = typeof base === "number" && isFinite(base) ? clamp01(base) : 1;
+    var top = 1 - a;
+    var bottom = Math.min(lo + a, top);
+    b = Math.min(top, Math.max(bottom, b));
     var v = b + (clamp01(rnd()) * 2 - 1) * a;
     return Math.min(1, Math.max(lo, v));
   }
@@ -796,6 +807,16 @@ var Core = (function () {
 
   function shyGrabbable(pos) {
     return pos >= 1;
+  }
+
+  // Only full volume can be set: a held knob that is pulled to the left slips ahead of the mouse back to the right and
+  // stays at 1 (spec 007, review). The start value is 1 as well, because every other spot could not be grabbed.
+  function shyHeld(mouse, near) {
+    return 1;
+  }
+
+  function shyStart(gain) {
+    return 1;
   }
 
   // ---------------------------------------------------------------- screen flee (spec 006, from the tile flee of spec 004)
@@ -866,6 +887,64 @@ var Core = (function () {
       },
       count: function () {
         return used;
+      }
+    };
+  }
+
+  // The way home of the fleeing pill: after returnMs it goes home, but never under a mouse that rests on or near its home
+  // place (closer than near px); then it waits another period. Without a known mouse it just goes home.
+  // o: near, returnMs, timers { set, clear }, mouse() -> {x, y} or null, home() -> rectangle, onHome().
+  function createFleeHome(o) {
+    var timer = null;
+    function fire() {
+      timer = null;
+      var m = o.mouse();
+      if (m && rectDistance(o.home(), m) < o.near) {
+        timer = o.timers.set(fire, o.returnMs);
+        return;
+      }
+      o.onHome();
+    }
+    function cancel() {
+      if (timer !== null) o.timers.clear(timer);
+      timer = null;
+    }
+    return {
+      arm: function () {
+        cancel();
+        timer = o.timers.set(fire, o.returnMs);
+      },
+      cancel: cancel
+    };
+  }
+
+  // A throttle that does not lose the last event: the first call runs at once, calls within ms of the last run are
+  // collected, and the newest one runs when the pause is over. o: ms, now(), timers { set, clear }, fn(arg).
+  function createTrailing(o) {
+    var last = -1e12;
+    var pending = false;
+    var arg;
+    var timer = null;
+    function run(a) {
+      last = o.now();
+      o.fn(a);
+    }
+    return {
+      call: function (a) {
+        var wait = o.ms - (o.now() - last);
+        if (wait <= 0 && timer === null) {
+          run(a);
+          return;
+        }
+        arg = a;
+        pending = true;
+        if (timer !== null) return;
+        timer = o.timers.set(function () {
+          timer = null;
+          if (!pending) return;
+          pending = false;
+          run(arg);
+        }, Math.max(wait, 0));
       }
     };
   }
@@ -1142,7 +1221,9 @@ var Core = (function () {
         } else if (kind === "falsch") {
           player.next();
           // From what is audible (at least the floor), so a slider at 0 still gets a real +10 percent.
-          player.setGain(louder(Math.max(player.gain(), typeof o.minGain === "number" ? o.minGain : 0)), true);
+          // The wrong button never makes it quieter: at most gainMax, and at least what it was (slider up to 2 with left louder).
+          var was = Math.max(player.gain(), typeof o.minGain === "number" ? o.minGain : 0);
+          player.setGain(Math.min(player.gainMax(), Math.max(player.gain(), louder(was))), true);
         }
         return notify();
       },
@@ -1399,6 +1480,9 @@ var Core = (function () {
       gain: function () {
         return gain;
       },
+      gainMax: function () {
+        return gainMax;
+      },
       // Lowest share (0..1) of the damped volume the music may have (the prank slider can not go below it).
       setFloor: function (f) {
         floor = typeof f === "number" && isFinite(f) ? clamp01(f) : 0;
@@ -1544,6 +1628,11 @@ var Core = (function () {
     createJitter: createJitter,
     shyMove: shyMove,
     shyGrabbable: shyGrabbable,
+    shyHeld: shyHeld,
+    shyStart: shyStart,
+    leftLouderStart: leftLouderStart,
+    createFleeHome: createFleeHome,
+    createTrailing: createTrailing,
     rectDistance: rectDistance,
     fleeTarget: fleeTarget,
     createConfirm: createConfirm,
