@@ -149,7 +149,8 @@
     var text = view.text;
     var label = view.label;
     var btn = $("musicBtn");
-    btn.className = "musicbtn" + (s.on && !s.blocked ? "" : " off");
+    var icon = Core.speakerIcon(s, music.gain());
+    btn.className = "musicbtn" + (icon === "high" ? "" : " " + icon);
     btn.setAttribute("aria-pressed", s.on && !s.blocked ? "true" : "false");
     btn.setAttribute("aria-label", label);
     btn.setAttribute("title", label);
@@ -175,6 +176,7 @@
 
   function setGain(v, noSave) {
     if (music) music.setGain(v, noSave);
+    renderMusic();
   }
 
   function renderTrollTexts() {
@@ -422,7 +424,7 @@
     $("musicBtn").addEventListener("click", onMusicClick, false);
     var vol = $("volume");
     vol.value = String(Math.round(music.gain() * 100));
-    vol.addEventListener("input", function () { music.setGain(Number(vol.value) / 100); }, false);
+    vol.addEventListener("input", function () { music.setGain(Number(vol.value) / 100); renderMusic(); }, false);
     $("trollOut").addEventListener("click", function () { if (trollEscape) trollEscape.choose(); }, false);
     music.start();
     renderMusic();

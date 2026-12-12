@@ -365,3 +365,16 @@ test("musicView shows no song title, neither on the card nor in the tooltip", fu
   assert.strictEqual(blocked.text, "B");
   assert.strictEqual(blocked.label, "B");
 });
+
+test("speakerIcon follows the slider: muted at 0, one wave when quiet, two when loud", function () {
+  var on = { on: true, blocked: false };
+  assert.strictEqual(Core.speakerIcon(on, 0), "mute");
+  assert.strictEqual(Core.speakerIcon(on, 0.004), "mute");
+  assert.strictEqual(Core.speakerIcon(on, 0.2), "low");
+  assert.strictEqual(Core.speakerIcon(on, 0.49), "low");
+  assert.strictEqual(Core.speakerIcon(on, 0.5), "high");
+  assert.strictEqual(Core.speakerIcon(on, 1), "high");
+  assert.strictEqual(Core.speakerIcon({ on: false, blocked: false }, 1), "off");
+  assert.strictEqual(Core.speakerIcon({ on: true, blocked: true }, 1), "off");
+  assert.strictEqual(Core.speakerIcon(on, undefined), "high");
+});

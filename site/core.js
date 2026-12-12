@@ -506,6 +506,14 @@ var Core = (function () {
     return { text: "", label: label };
   }
 
+  // Which speaker the music button draws: "off" (struck through), "mute" (slider at 0), "low", "high".
+  function speakerIcon(s, gain) {
+    if (!s.on || s.blocked) return "off";
+    var g = typeof gain === "number" && isFinite(gain) ? gain : 1;
+    if (g < 0.005) return "mute";
+    return g < 0.5 ? "low" : "high";
+  }
+
   // The saved on/off choice. Anything that goes wrong with the storage means "on" and no error.
   function createMusicStore(storage, key) {
     return {
@@ -955,6 +963,7 @@ var Core = (function () {
     musicVolume: musicVolume,
     musicTitle: musicTitle,
     musicView: musicView,
+    speakerIcon: speakerIcon,
     createMusicStore: createMusicStore,
     createMusicPlayer: createMusicPlayer,
     createVolumeStore: createVolumeStore,

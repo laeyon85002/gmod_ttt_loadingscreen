@@ -51,6 +51,9 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .musicbtn.off { color: #8d86a8; }
 .musicbtn.off .wave { display: none; }
 .musicbtn.off .strike { display: inline; }
+.musicbtn.mute .wave { display: none; }
+.musicbtn.mute .strike { display: inline; }
+.musicbtn.low .w2 { display: none; }
 /* Volume slider (spec 004): sits left of the music button in the card corner, takes no height, covers no text.
    The troll sliders live in the same box. */
 .volbox { position: absolute; top: .9vh; right: calc(max(18px, 1.5vw) + 1.9vw); width: 7vw; height: max(18px, 1.5vw); display: flex; align-items: center; }
