@@ -15,6 +15,7 @@ import {
 import { parseStats, parseMapMinutes, parseWeapons, mergePlayers, weaponHitRows } from "./stats.js";
 import { parseOnline } from "./online.js";
 import { parseMaps } from "./names.js";
+import { parseRoles, canonicalRoles } from "./roles.js";
 import { diffIds, diffMap, changedEntries } from "./diff.js";
 
 // The limits table lives in limits.js; tests and callers read it from here.
@@ -74,6 +75,7 @@ const OPTIONAL = [
   ["weapons", parseWeapons],
   ["online", parseOnline],
   ["maps", parseMaps],
+  ["roles", parseRoles],
 ];
 
 /**
@@ -91,7 +93,7 @@ function dropBotIds(report) {
 
 /**
  * Validates an ingest body completely before anything is written (all or nothing, B18).
- * -> { ok: true, players, staff, stats, mapMinutes, weapons, online, maps } or { ok: false }.
+ * -> { ok: true, players, staff, stats, mapMinutes, weapons, online, maps, roles } or { ok: false }.
  * players is [] when missing; every other field is null when it was not reported.
  */
 export function parseIngest(text) {
@@ -122,16 +124,22 @@ export function ingestReads(report) {
   return {
     online: report.online !== null,
     maps: report.maps !== null,
+    roles: report.roles !== null,
     weaponClasses: (report.weapons ?? []).map((w) => w.class),
   };
 }
 
 /**
  * report: result of parseIngest; current: { onlineIds, maps: Map name -> displayName,
- * weaponNames: Map class -> name } as far as read; today: Berlin day; now: epoch ms.
- * -> everything to write, with online, maps and weapons as differences to the stored state.
+ * weaponNames: Map class -> name, storedRoles: stored text or null } as far as read; today: Berlin day;
+ * now: epoch ms.
+ * -> everything to write, with online, maps and weapons as differences to the stored state; roles is
+ * the canonical text when it differs from storedRoles, else null (spec 005).
  */
-export function planIngest(report, { today, now, onlineIds = [], maps = new Map(), weaponNames = new Map() }) {
+export function planIngest(
+  report,
+  { today, now, onlineIds = [], maps = new Map(), weaponNames = new Map(), storedRoles = null },
+) {
   const plan = {
     today,
     month: today.slice(0, 7),
@@ -144,11 +152,16 @@ export function planIngest(report, { today, now, onlineIds = [], maps = new Map(
     ),
     online: null,
     maps: null,
+    roles: null,
   };
   if (report.online !== null) plan.online = { ...diffIds(onlineIds, report.online), at: now };
   if (report.maps !== null) {
     const d = diffMap(maps, new Map(report.maps.map((m) => [m.name, m.displayName])));
     plan.maps = { upsert: d.upsert.map(([name, displayName]) => ({ name, displayName })), remove: d.remove };
+  }
+  if (report.roles !== null) {
+    const text = canonicalRoles(report.roles);
+    if (text !== storedRoles) plan.roles = text;
   }
   return plan;
 }

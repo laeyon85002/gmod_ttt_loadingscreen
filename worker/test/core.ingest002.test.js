@@ -101,15 +101,16 @@ test("parseIngest: a format 001 report gives null for every new field", () => {
     weapons: null,
     online: null,
     maps: null,
+    roles: null,
   });
 });
 
 // ---- what to read before writing ----
 
 test("ingestReads: only for reported fields, weapons only the reported classes", () => {
-  assert.deepEqual(ingestReads(ok({ players: [{ id: A, minutes: 5 }] })), { online: false, maps: false, weaponClasses: [] });
-  assert.deepEqual(ingestReads(ok(FULL)), { online: true, maps: true, weaponClasses: ["weapon_ttt_m16"] });
-  assert.deepEqual(ingestReads(ok({ online: {}, weapons: {} })), { online: true, maps: false, weaponClasses: [] });
+  assert.deepEqual(ingestReads(ok({ players: [{ id: A, minutes: 5 }] })), { online: false, maps: false, roles: false, weaponClasses: [] });
+  assert.deepEqual(ingestReads(ok(FULL)), { online: true, maps: true, roles: false, weaponClasses: ["weapon_ttt_m16"] });
+  assert.deepEqual(ingestReads(ok({ online: {}, weapons: {} })), { online: true, maps: false, roles: false, weaponClasses: [] });
 });
 
 // ---- write plan ----
@@ -132,6 +133,7 @@ test("planIngest: format 001 report keeps day, players and staff; nothing else",
     weapons: [],
     online: null,
     maps: null,
+    roles: null,
   });
 });
 
