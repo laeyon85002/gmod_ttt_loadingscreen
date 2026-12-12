@@ -58,14 +58,21 @@ export function createTestD1({ migrations = MIGRATIONS.length } = {}) {
     },
   };
 
+  // All rows of a table, ordered by every column (deterministic for any key).
+  const rowsOf = (t) => {
+    const n = db.prepare(`SELECT COUNT(*) AS n FROM pragma_table_info(?)`).get(t).n;
+    const order = Array.from({ length: n }, (_, i) => i + 1).join(", ");
+    return db.prepare(`SELECT * FROM ${t} ORDER BY ${order}`).all().map(plain);
+  };
+
   const dump = () =>
     JSON.stringify(
-      TABLES.map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all().map(plain)),
+      TABLES.map((t) => rowsOf(t)),
     );
   // Same as dump, without meta (online_at changes on every online report).
   const dumpData = () =>
     JSON.stringify(
-      TABLES.filter((t) => t !== "meta").map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all().map(plain)),
+      TABLES.filter((t) => t !== "meta").map((t) => rowsOf(t)),
     );
   stats.reset = () => {
     stats.batches = 0;

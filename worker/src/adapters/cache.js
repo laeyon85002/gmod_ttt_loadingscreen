@@ -1,7 +1,8 @@
-// Short-lived lookups that must not write to D1, kept for one hour:
+// Short-lived lookups that must not write to D1, kept for one hour, and finished answers:
 //   createMissCache    ids Steam did not return
-//   createProfileCache profiles of ids that are neither players nor staff (A11: random ids
+//   createProfileCache profiles of ids that are neither players, staff nor online (A11: random ids
 //                      must not use up the daily D1 write limit)
+//   createAnswerCache  JSON answers of /v1/facts (600 s) and /v1/online (15 s), spec 002
 // Two layers: a Map per isolate (cheap, also where the Cache API does nothing, e.g. on
 // workers.dev) and the Cache API of the data center (survives new isolates; works on the
 // custom domain ls.klabz.de). Cache failures are ignored.
@@ -70,6 +71,57 @@ export function createMissCache({ memory, cache, now, ttlMs = PROFILE_TTL_MS }) 
           }
         }),
       );
+    },
+  };
+}
+
+const ANSWER_KEY_BASE = "https://loadingscreen-cache.invalid/v1/answer/";
+// Expiry (epoch ms) stored with the copy, so a new isolate's memory copy ends with the original.
+const EXPIRES_HEADER = "x-expires-at";
+
+/**
+ * Finished JSON answers with their own lifetime (spec 002): /v1/facts 600 s, /v1/online 15 s.
+ * memory: Map name -> { text, expires }; only a handful of fixed names, so no size limit.
+ */
+export function createAnswerCache({ memory, cache, now }) {
+  return {
+    /** name -> JSON text, or null when not cached or expired */
+    async get(name) {
+      const t = now();
+      const m = memory.get(name);
+      if (m && m.expires > t) return m.text;
+      if (!cache) return null;
+      try {
+        const res = await cache.match(ANSWER_KEY_BASE + name);
+        if (!res) return null;
+        const expires = Number(res.headers.get(EXPIRES_HEADER));
+        if (!(expires > t)) return null;
+        const text = await res.text();
+        memory.set(name, { text, expires });
+        return text;
+      } catch {
+        return null; // cache unavailable or entry unreadable: compute anew
+      }
+    },
+
+    async put(name, text, maxAgeSeconds) {
+      const expires = now() + maxAgeSeconds * 1000;
+      memory.set(name, { text, expires });
+      if (!cache) return;
+      try {
+        await cache.put(
+          ANSWER_KEY_BASE + name,
+          new Response(text, {
+            headers: {
+              "Content-Type": "application/json",
+              "Cache-Control": `max-age=${maxAgeSeconds}`,
+              [EXPIRES_HEADER]: String(expires),
+            },
+          }),
+        );
+      } catch {
+        // cache unavailable: the memory copy still serves this isolate
+      }
     },
   };
 }
