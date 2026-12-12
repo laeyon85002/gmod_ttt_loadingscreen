@@ -122,9 +122,9 @@ test("A1: listed players always get a button prank and a slider prank", function
   assert.strictEqual(Object.keys(sliders).length, Core.SLIDER_TROLLS.length);
 });
 
-test("A1: the kinds are the six button pranks and the four slider pranks", function () {
+test("A1: the kinds are the six button pranks and the seven slider pranks (spec 007)", function () {
   assert.deepStrictEqual(Core.BUTTON_TROLLS.slice().sort(), ["ablauf", "bestaetigung", "captcha", "falsch", "flucht", "laden"]);
-  assert.deepStrictEqual(Core.SLIDER_TROLLS.slice().sort(), ["gummi", "rutsch", "umgekehrt", "wuerfel"]);
+  assert.deepStrictEqual(Core.SLIDER_TROLLS.slice().sort(), ["gummi", "kaugummi", "linkslauter", "rutsch", "schuechtern", "wuerfel", "zitter"]);
   assert.deepStrictEqual(Core.NORMAL_SLIDERS.slice().sort(), ["binaer", "regler", "wurf"]);
 });
 
@@ -158,8 +158,8 @@ test("A1: ?troll=<button>,<slider> forces a pairing, a single known name forces 
   assert.strictEqual(b.troll, true);
   assert.strictEqual(b.button, "captcha");
   assert.ok(Core.SLIDER_TROLLS.indexOf(b.slider) >= 0);
-  var s = Core.funPlan({ steamid: "", steamIds: LIST, troll: "umgekehrt", rnd: function () { return 0; } });
-  assert.strictEqual(s.slider, "umgekehrt");
+  var s = Core.funPlan({ steamid: "", steamIds: LIST, troll: "kaugummi", rnd: function () { return 0; } });
+  assert.strictEqual(s.slider, "kaugummi");
   assert.ok(Core.BUTTON_TROLLS.indexOf(s.button) >= 0);
 });
 
@@ -402,7 +402,7 @@ test("A3 loading mute: the bar runs fast to 99 percent and stays there", functio
   assert.strictEqual(Core.loadingPercent(NaN), 0);
 });
 
-test("A3 loading mute: the click shows the bar, a click on the bar says almost there, the music keeps playing", function () {
+test("A3 loading mute: the click shows the bar, a click on the bar says almost there, a second click resets it after 1.8 s, the music keeps playing", function () {
   var rig = makePlayer({});
   rig.player.start();
   rig.player.setReadOnly(true);
@@ -418,40 +418,21 @@ test("A3 loading mute: the click shows the bar, a click on the bar says almost t
   assert.strictEqual(troll.view().note, "Fast geschafft.");
   assert.strictEqual(rig.audio.volume, v0);
   troll.click();
-  assert.strictEqual(troll.view().bar, 99, "a second click does not restart the bar");
+  assert.strictEqual(troll.view().bar, 99, "a second click does not reset the bar at once: it waits at 99 percent");
+  rig.timers.advance(1799);
+  assert.strictEqual(troll.view().bar, 99, "still at 99 percent just before 1.8 s");
+  rig.timers.advance(1);
+  assert.strictEqual(troll.view().bar, 0, "after 1.8 s the second click has reset the bar to 0 (spec 007)");
 });
 
-test("A3 reverse slider: the direction flips after each release, the arrow lies", function () {
-  var r = Core.createReverse();
-  assert.strictEqual(r.gain(0.2), 0.8, "pushing to the left makes it louder");
-  assert.strictEqual(r.gain(1), 0);
-  var arrow = r.arrow();
-  assert.ok(arrow === "left" || arrow === "right");
-  var trueDir = r.inverted() ? "left" : "right";
-  assert.notStrictEqual(arrow, trueDir, "the arrow shows the wrong direction");
-  r.release();
-  assert.strictEqual(r.gain(0.2), 0.2);
-  assert.notStrictEqual(r.arrow(), r.inverted() ? "left" : "right");
-  assert.notStrictEqual(r.arrow(), arrow, "the arrow flips with it");
-  r.release();
-  assert.strictEqual(r.gain(0.2), 0.8);
-  assert.strictEqual(r.gain(-3), 1);
-  assert.strictEqual(r.gain(9), 0);
-});
-
-test("A3 rubber band: ends at 1, swings back a little, always within 0..1", function () {
+test("A3 rubber band: ends at 1, always within 0..1 (no swinging since spec 007, see trolle3.test.js)", function () {
   assert.strictEqual(Core.rubberBand(0.2, 0), 0.2);
   assert.strictEqual(Core.rubberBand(0.2, Core.RUBBER_MS), 1);
   assert.strictEqual(Core.rubberBand(0, 1e9), 1);
-  var reached = false;
-  var swung = false;
   for (var t = 0; t <= Core.RUBBER_MS; t += 10) {
     var v = Core.rubberBand(0.2, t / 1000);
     assert.ok(v >= 0 && v <= 1, t + " " + v);
-    if (v >= 0.999) reached = true;
-    else if (reached) swung = true;
   }
-  assert.ok(reached && swung, "reaches the top and then dips below it");
 });
 
 test("A3 dice: only values from minGain up when a minimum is given", function () {
@@ -569,19 +550,14 @@ test("A3 flee: tiny window still gives a target inside it", function () {
   assert.ok(isFinite(p.x) && isFinite(p.y) && p.x >= 0 && p.y >= 0);
 });
 
-test("A3 flee: counts jumps and ends after max", function () {
-  var flee = Core.createFlee({ max: 2, rnd: lcg(3), near: 80, edge: 16 });
+test("A3 flee: counts jumps, a far mouse does not start one (the flight itself never ends, see trolle3.test.js)", function () {
+  var flee = Core.createFlee({ rnd: lcg(3), near: 80, edge: 16 });
   var geo = { vw: 1920, vh: 1080, x: 1700, y: 20, w: 160, h: 40, locked: [] };
   assert.strictEqual(flee.move({ x: 1000, y: 500 }, geo).fled, false, "far away");
   assert.strictEqual(flee.count(), 0);
   var r1 = flee.move({ x: 1750, y: 40 }, geo);
   assert.strictEqual(r1.fled, true);
-  assert.strictEqual(flee.finished(), false);
-  var r2 = flee.move({ x: r1.x + 10, y: r1.y + 10 }, { vw: 1920, vh: 1080, x: r1.x, y: r1.y, w: 160, h: 40, locked: [] });
-  assert.strictEqual(r2.fled, true);
-  assert.strictEqual(flee.finished(), true);
-  assert.strictEqual(flee.move({ x: r2.x, y: r2.y }, { vw: 1920, vh: 1080, x: r2.x, y: r2.y, w: 160, h: 40, locked: [] }).fled, false);
-  assert.strictEqual(flee.count(), 2);
+  assert.strictEqual(flee.count(), 1);
   assert.strictEqual(Core.createFlee({ rnd: lcg(1) }).move({ x: 0, y: 0 }, { vw: 800, vh: 600, x: 0, y: 0, w: 10, h: 10, locked: [] }).fled, true, "default is to flee");
 });
 
@@ -680,10 +656,9 @@ var htmlSrc = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 test("R4/R6: app.js animates only with requestAnimationFrame, throttles mousemove and has no way out", function () {
   var section = appSrc.slice(appSrc.indexOf("volume slider and pranks"), appSrc.indexOf("function startMusic"));
   assert.ok(!/setInterval/.test(section), "no permanent timer in the prank code");
-  assert.ok(/now - lastMove < 40/.test(appSrc), "mousemove is throttled");
+  assert.ok(/Core\.createTrailing\(\{\s*ms: 40,/.test(appSrc), "mousemove is throttled (with a trailing call, review 007)");
   assert.ok(/Core\.funPlan\(/.test(appSrc) && /Core\.createButtonTroll\(/.test(appSrc));
   assert.ok(/minGain: CONFIG\.troll\.minGain/.test(appSrc), "the wrong button gets the floor");
-  assert.ok(/flee\.finished\(\)/.test(appSrc) && /removeEventListener\("mousemove", onMouseMove/.test(appSrc), "the listener ends with the last flight");
   assert.ok(/music\.setReadOnly\(true\)/.test(appSrc) && /music\.setFloor\(CONFIG\.troll\.minGain\)/.test(appSrc));
   assert.ok(!/trollOut|giveUpMs|createEscape/.test(appSrc + htmlSrc + cssSrc));
 });
@@ -700,7 +675,7 @@ test("R7: the prank dialog, the ghost of the fleeing pill and the note exist, no
   assert.ok(/id="trollDlg"/.test(htmlSrc) && /id="trollNote"/.test(htmlSrc));
   assert.ok(/\.soundpill\.away/.test(cssSrc) && /\.soundpill\.ghost/.test(cssSrc) && /\.trolldlg/.test(cssSrc));
   assert.ok(!/accent-color/.test(cssSrc));
-  assert.ok(/\.trollnote \{[^}]*position: absolute/.test(cssSrc), "the note lies over the slogan line, the tile never grows");
+  assert.ok(/\.brand \.hints \{[^}]*position: absolute/.test(cssSrc), "the note lies over the slogan line, the tile never grows");
 });
 
 test("Leon 2026-12-12: the prank dialog sits left of the server tile, outside the clipping side column", function () {

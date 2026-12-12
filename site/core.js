@@ -506,6 +506,11 @@ var Core = (function () {
     return { text: "", label: label };
   }
 
+  // The hint lines (blocked music, prank note) take the place of the slogan: it is hidden while one of them shows.
+  function sloganHidden(title, note) {
+    return !!(title || note);
+  }
+
   // Which speaker the music button draws: "off" (struck through), "mute" (slider at 0), "low", "high".
   function speakerIcon(s, gain) {
     if (!s.on || s.blocked || s.muted) return "off";
@@ -561,7 +566,7 @@ var Core = (function () {
 
   var NORMAL_SLIDERS = ["regler", "binaer", "wurf"];
   var BUTTON_TROLLS = ["flucht", "bestaetigung", "ablauf", "laden", "captcha", "falsch"];
-  var SLIDER_TROLLS = ["rutsch", "wuerfel", "umgekehrt", "gummi"];
+  var SLIDER_TROLLS = ["rutsch", "wuerfel", "gummi", "linkslauter", "kaugummi", "zitter", "schuechtern"];
   var TROLL_BITS = 7;
   var THROW_G = 4;
   var THROW_K = 4;
@@ -623,11 +628,7 @@ var Core = (function () {
 
   // Slide toward the middle: speed in value per second, never past 0.5.
   function slideStep(value, dt, speed) {
-    if (!(dt > 0)) return value;
-    var d = 0.5 - value;
-    var step = speed * dt;
-    if (Math.abs(d) <= step) return 0.5;
-    return value + (d > 0 ? step : -step);
+    return approach(value, 0.5, dt, speed);
   }
 
   // Seven boxes (most significant first) as a binary number 0..127, mapped to 0..1.
@@ -657,35 +658,165 @@ var Core = (function () {
     return clamp01(Math.round((g + (typeof step === "number" ? step : 0.1)) * 100) / 100);
   }
 
-  // The rubber band slider springs back to 1 after letting go: t in seconds since the release, from the value at the
-  // release. It swings a little above (clamped) and below the top before it rests.
-  var RUBBER_MS = 1500;
+  // The rubber band slider snaps back to 1 after letting go: t in seconds since the release, from the value at the
+  // release. It rises fast (ease out) and stops dead at the top: no overshoot, no bouncing back (spec 007).
+  var RUBBER_MS = 300;
   function rubberBand(from, t) {
     var f = clamp01(from);
     if (!(t < RUBBER_MS / 1000)) return 1;
     if (!(t > 0)) return f;
-    return clamp01(1 - (1 - f) * Math.exp(-5 * t) * Math.cos(12 * t));
+    var rest = 1 - t / (RUBBER_MS / 1000);
+    return f + (1 - f) * (1 - rest * rest * rest);
   }
 
-  // The reverse slider: pushing to the left makes it louder, every release flips the direction, the arrow lies.
-  function createReverse() {
-    var inverted = true;
+  // ---------------------------------------------------------------- the four slider pranks of spec 007
+
+  // Left louder: the position (0 far left .. 1 far right) maps to 200 percent of the normal volume down to minGain, always
+  // the same way round. The effective volume stays capped at 1 by the player.
+  var LEFT_LOUDER_MAX = 2;
+  function leftLouderGain(pos, minGain) {
+    var lo = typeof minGain === "number" && isFinite(minGain) ? clamp01(minGain) : 0;
+    var p = clamp01(pos);
+    if (p >= 1) return lo;
+    return LEFT_LOUDER_MAX - p * (LEFT_LOUDER_MAX - lo);
+  }
+
+  function leftLouderPos(gain, minGain) {
+    var lo = typeof minGain === "number" && isFinite(minGain) ? clamp01(minGain) : 0;
+    var g = typeof gain === "number" && isFinite(gain) ? gain : 1;
+    if (LEFT_LOUDER_MAX - lo <= 0) return 0;
+    return clamp01((LEFT_LOUDER_MAX - g) / (LEFT_LOUDER_MAX - lo));
+  }
+
+  // The start of the left-louder slider: the knob position of a stored volume and the gain that position stands for
+  // (a stored value below minGain shows as minGain).
+  function leftLouderStart(gain, minGain) {
+    var pos = leftLouderPos(gain, minGain);
+    return { pos: pos, gain: leftLouderGain(pos, minGain) };
+  }
+
+  // The shown value: 1.8 -> "180 %".
+  function percentText(gain) {
+    return Math.round((typeof gain === "number" && isFinite(gain) ? gain : 0) * 100) + " %";
+  }
+
+  // Moves value toward target by speed per second and stops exactly at it: no overshoot from either side.
+  function approach(value, target, dt, speed) {
+    if (!(dt > 0)) return value;
+    var d = target - value;
+    var step = speed * dt;
+    if (Math.abs(d) <= step) return target;
+    return value + (d > 0 ? step : -step);
+  }
+
+  // Chewing gum: the knob follows the mouse with a tenth of the movement; after the release it is drawn back slowly to
+  // the value before the drag, but at least to min. move(dx): dx = mouse movement since the grab in bar widths.
+  var GUM_FACTOR = 0.1;
+  var GUM_SPEED = 0.1;
+  function createGum(o) {
+    var min = o && typeof o.min === "number" && isFinite(o.min) ? clamp01(o.min) : 0;
+    var factor = o && typeof o.factor === "number" ? o.factor : GUM_FACTOR;
+    var speed = o && typeof o.speed === "number" ? o.speed : GUM_SPEED;
+    var value = 0;
+    var before = 0;
+    var anchor = 0;
+    var target = 0;
+    var held = false;
     return {
-      gain: function (pos) {
-        var p = clamp01(pos);
-        return inverted ? 1 - p : p;
+      // Grabbed again while it is still being drawn back: the value to return to stays the one from before the first grab.
+      grab: function (v) {
+        var returning = !held && value !== target;
+        held = true;
+        anchor = clamp01(v);
+        if (!returning) before = anchor;
+        value = anchor;
+        target = before;
+        return value;
+      },
+      move: function (dx) {
+        if (!held) return value;
+        value = clamp01(anchor + dx * factor);
+        return value;
       },
       release: function () {
-        inverted = !inverted;
+        held = false;
+        target = Math.max(before, min);
+        return target;
       },
-      inverted: function () {
-        return inverted;
+      step: function (dt) {
+        if (held) return value;
+        value = approach(value, target, dt, speed);
+        return value;
       },
-      // The louder direction is "left" while inverted; the arrow shows the other one.
-      arrow: function () {
-        return inverted ? "right" : "left";
+      value: function () {
+        return value;
+      },
+      done: function () {
+        return !held && value === target;
       }
     };
+  }
+
+  // The shaking knob: the base value plus or minus amp, never below min and never above 1.
+  // The base is clamped to min + amp .. 1 - amp first, so the knob still moves at a quiet or a full base (spec 007, review).
+  function jitterValue(base, rnd, min, amp) {
+    var lo = typeof min === "number" && isFinite(min) ? clamp01(min) : 0;
+    var a = typeof amp === "number" ? amp : 0.05;
+    var b = typeof base === "number" && isFinite(base) ? clamp01(base) : 1;
+    var top = 1 - a;
+    var bottom = Math.min(lo + a, top);
+    b = Math.min(top, Math.max(bottom, b));
+    var v = b + (clamp01(rnd()) * 2 - 1) * a;
+    return Math.min(1, Math.max(lo, v));
+  }
+
+  // The jitter clock: step(dt seconds, hidden) gives a new value about every intervalMs, null in between. While the page is
+  // hidden it computes nothing and collects no time (the page does not even ask for a frame).
+  function createJitter(o) {
+    var rnd = (o && o.rnd) || Math.random;
+    var interval = (o && typeof o.intervalMs === "number" ? o.intervalMs : 60) / 1000;
+    var min = o && typeof o.min === "number" ? o.min : 0;
+    var amp = o && typeof o.amp === "number" ? o.amp : 0.05;
+    var base = 1;
+    var acc = 0;
+    return {
+      setBase: function (b) {
+        base = typeof b === "number" && isFinite(b) ? clamp01(b) : 1;
+      },
+      step: function (dt, hidden) {
+        if (hidden || !(dt > 0)) return null;
+        acc += dt;
+        if (acc < interval) return null;
+        acc = acc % interval;
+        return jitterValue(base, rnd, min, amp);
+      }
+    };
+  }
+
+  // The shy knob (positions 0..1 along the bar, mouse in the same units, near in bar widths): it slips away from the mouse
+  // and can only be held at the far right. Coming from the left it is pushed to the right until it sits in the corner at 1.
+  // Coming from the right it runs left; at the left wall it ducks under the mouse and appears right of it, never at 1.
+  function shyMove(pos, mouse, near) {
+    if (pos >= 1) return 1;
+    if (Math.abs(mouse - pos) >= near) return pos;
+    if (mouse <= pos) return clamp01(mouse + near);
+    var left = mouse - near;
+    if (left > 0.001) return left;
+    return Math.min(0.95, mouse + near);
+  }
+
+  function shyGrabbable(pos) {
+    return pos >= 1;
+  }
+
+  // Only full volume can be set: a held knob that is pulled to the left slips ahead of the mouse back to the right and
+  // stays at 1 (spec 007, review). The start value is 1 as well, because every other spot could not be grabbed.
+  function shyHeld(mouse, near) {
+    return 1;
+  }
+
+  function shyStart(gain) {
+    return 1;
   }
 
   // ---------------------------------------------------------------- screen flee (spec 006, from the tile flee of spec 004)
@@ -703,6 +834,7 @@ var Core = (function () {
 
   // A new top left corner for the pill: inside the window with the margin, off the locked areas, at least near px from the mouse.
   // geo: vw, vh (window), w, h (the pill), edge, near, locked (list of rectangles), mouse.
+  // 60 random picks first; if none fits, a grid over the whole window; if even that fails, the best pick.
   function fleeTarget(geo, rnd) {
     var edge = typeof geo.edge === "number" && geo.edge >= 0 ? geo.edge : 16;
     var near = typeof geo.near === "number" ? geo.near : 80;
@@ -711,44 +843,108 @@ var Core = (function () {
     var maxY = Math.max(edge, geo.vh - geo.h - edge);
     var best = null;
     var bestScore = -1;
-    for (var i = 0; i < 60; i++) {
-      var x = edge + Math.min(Math.floor(rnd() * (maxX - edge + 1)), maxX - edge);
-      var y = edge + Math.min(Math.floor(rnd() * (maxY - edge + 1)), maxY - edge);
+    function fits(x, y) {
       var rect = { x: x, y: y, w: geo.w, h: geo.h };
       var free = true;
       for (var k = 0; k < locked.length; k++) if (rectsOverlap(rect, locked[k])) free = false;
       var d = geo.mouse ? rectDistance(rect, geo.mouse) : near;
-      if (free && d >= near) return { x: x, y: y };
+      if (free && d >= near) return true;
       var score = (free ? 1e6 : 0) + d;
       if (score > bestScore) {
         bestScore = score;
         best = { x: x, y: y };
       }
+      return false;
+    }
+    for (var i = 0; i < 60; i++) {
+      var x = edge + Math.min(Math.floor(rnd() * (maxX - edge + 1)), maxX - edge);
+      var y = edge + Math.min(Math.floor(rnd() * (maxY - edge + 1)), maxY - edge);
+      if (fits(x, y)) return { x: x, y: y };
+    }
+    for (var gy = edge; gy <= maxY; gy += 24) {
+      for (var gx = edge; gx <= maxX; gx += 24) {
+        if (fits(gx, gy)) return { x: gx, y: gy };
+      }
     }
     return best;
   }
 
-  // The fleeing pill: when the mouse comes closer than near px it jumps somewhere else in the window, max times per load.
+  // The fleeing pill: when the mouse comes closer than near px it jumps to a spot at least far px (standard twice near)
+  // from the mouse, as often as it takes: the flight never ends.
   // geo for move: vw, vh, the pill (x, y, w, h) and the locked areas.
   function createFlee(o) {
-    var max = o && typeof o.max === "number" ? o.max : 3;
     var near = o && typeof o.near === "number" ? o.near : 80;
+    var far = o && typeof o.far === "number" ? o.far : near * 2;
     var edge = o && typeof o.edge === "number" ? o.edge : 16;
     var rnd = (o && o.rnd) || Math.random;
     var used = 0;
     return {
       move: function (mouse, geo) {
-        if (used >= max) return { fled: false };
         if (rectDistance({ x: geo.x, y: geo.y, w: geo.w, h: geo.h }, mouse) >= near) return { fled: false };
         used++;
-        var p = fleeTarget({ vw: geo.vw, vh: geo.vh, w: geo.w, h: geo.h, edge: edge, near: near, locked: geo.locked, mouse: mouse }, rnd);
+        var p = fleeTarget({ vw: geo.vw, vh: geo.vh, w: geo.w, h: geo.h, edge: edge, near: far, locked: geo.locked, mouse: mouse }, rnd);
         return { fled: true, x: p.x, y: p.y };
-      },
-      finished: function () {
-        return used >= max;
       },
       count: function () {
         return used;
+      }
+    };
+  }
+
+  // The way home of the fleeing pill: after returnMs it goes home, but never under a mouse that rests on or near its home
+  // place (closer than near px); then it waits another period. Without a known mouse it just goes home.
+  // o: near, returnMs, timers { set, clear }, mouse() -> {x, y} or null, home() -> rectangle, onHome().
+  function createFleeHome(o) {
+    var timer = null;
+    function fire() {
+      timer = null;
+      var m = o.mouse();
+      if (m && rectDistance(o.home(), m) < o.near) {
+        timer = o.timers.set(fire, o.returnMs);
+        return;
+      }
+      o.onHome();
+    }
+    function cancel() {
+      if (timer !== null) o.timers.clear(timer);
+      timer = null;
+    }
+    return {
+      arm: function () {
+        cancel();
+        timer = o.timers.set(fire, o.returnMs);
+      },
+      cancel: cancel
+    };
+  }
+
+  // A throttle that does not lose the last event: the first call runs at once, calls within ms of the last run are
+  // collected, and the newest one runs when the pause is over. o: ms, now(), timers { set, clear }, fn(arg).
+  function createTrailing(o) {
+    var last = -1e12;
+    var pending = false;
+    var arg;
+    var timer = null;
+    function run(a) {
+      last = o.now();
+      o.fn(a);
+    }
+    return {
+      call: function (a) {
+        var wait = o.ms - (o.now() - last);
+        if (wait <= 0 && timer === null) {
+          run(a);
+          return;
+        }
+        arg = a;
+        pending = true;
+        if (timer !== null) return;
+        timer = o.timers.set(function () {
+          timer = null;
+          if (!pending) return;
+          pending = false;
+          run(arg);
+        }, Math.max(wait, 0));
       }
     };
   }
@@ -820,11 +1016,88 @@ var Core = (function () {
     };
   }
 
-  // The "mute is loading" bar: fast to 99 percent, then it stays there.
-  function loadingPercent(ms) {
-    if (!(ms > 0)) return 0;
+  // The "mute is loading" bar: fast to 99 percent (from 0, or from the value it fell back to), never above 99.
+  function loadingPercent(ms, from) {
+    var f = typeof from === "number" && from > 0 ? Math.min(from, 99) : 0;
+    if (!(ms > 0)) return Math.floor(f);
     var x = Math.min(1, ms / 3000);
-    return Math.min(99, Math.floor(100 * (1 - Math.pow(1 - x, 3))));
+    return Math.min(99, Math.floor(f + (100 - f) * (1 - Math.pow(1 - x, 3))));
+  }
+
+  var LOAD_HOLD_MIN_MS = 1500;
+  var LOAD_HOLD_SPAN_MS = 3500;
+  var LOAD_BACK_MS = 900;
+
+  // The bar of the mute prank as a clock-driven machine (tick(ms) with ms since the start, a clock that never runs back).
+  // It climbs to 99, waits a random time and runs backwards, once or twice per load (rewinds), climbs again, and rests
+  // at 99 after the last one. o: rnd, says (how many sayings there are to pick from).
+  function createLoadingBar(o) {
+    var rnd = (o && o.rnd) || Math.random;
+    var says = o && typeof o.says === "number" ? o.says : 0;
+    var rewinds = rnd() < 0.5 ? 1 : 2;
+    var seg = { kind: "up", t0: 0, from: 0 };
+    var percent = 0;
+    var lastMs = 0;
+    var say = -1;
+    var lastSay = -1;
+
+    function advance(now) {
+      if (seg.kind === "up") {
+        // A run after a reset starts with the first tick that follows (the page does not tick while the bar waits).
+        if (seg.t0 === null) seg.t0 = now;
+        var p = loadingPercent(now - seg.t0, seg.from);
+        percent = p;
+        if (p >= 99) {
+          say = -1;
+          seg = rewinds > 0 ? { kind: "hold", until: now + LOAD_HOLD_MIN_MS + Math.min(Math.floor(rnd() * LOAD_HOLD_SPAN_MS), LOAD_HOLD_SPAN_MS - 1) } : { kind: "done" };
+        }
+      } else if (seg.kind === "hold") {
+        if (now < seg.until) return;
+        rewinds--;
+        var low = 35 + Math.min(Math.floor(rnd() * 40), 39);
+        if (says > 0) {
+          say = pickTrack(says, rnd, lastSay);
+          lastSay = say;
+        }
+        seg = { kind: "back", t0: now, low: low };
+      }
+      if (seg.kind === "back") {
+        var x = (now - seg.t0) / LOAD_BACK_MS;
+        if (x >= 1) {
+          percent = seg.low;
+          seg = { kind: "up", t0: now, from: seg.low };
+        } else {
+          percent = Math.round(99 - (99 - seg.low) * x);
+        }
+      }
+    }
+
+    return {
+      tick: function (ms) {
+        var now = ms > lastMs ? ms : lastMs;
+        lastMs = now;
+        advance(now);
+        return percent;
+      },
+      percent: function () {
+        return percent;
+      },
+      // Index of the saying while it runs backwards and climbs again, else -1.
+      say: function () {
+        return say;
+      },
+      // 0: it moves now; more: ms until it moves again (waiting at 99); -1: it never moves again.
+      idle: function () {
+        if (seg.kind === "hold") return Math.max(1, seg.until - lastMs);
+        return seg.kind === "done" ? -1 : 0;
+      },
+      // Back to 0, a new run from the next tick on (the rewinds that are left stay).
+      reset: function () {
+        seg = { kind: "up", t0: null, from: 0 };
+        percent = 0;
+        say = -1;
+      }
+    };
   }
 
   // The captcha: every selection is wrong, a different puzzle follows. The first one is puzzle 0.
@@ -860,10 +1133,16 @@ var Core = (function () {
     var captchaOpen = false;
     var captchaMessage = "";
     var loading = false;
-    var percent = -1;
+    var bar = null;
+    // The second field of the mute bar: the pair of sentences (idx) and which one shows (stage 1, then 2).
+    var second = null;
+    var timers = o.timers || {
+      set: function (fn, ms) { return setTimeout(fn, ms); },
+      clear: function (id) { clearTimeout(id); }
+    };
     var mute = createExpiringMute({
-      ms: typeof o.muteMs === "number" ? o.muteMs : 5000,
-      timers: o.timers,
+      ms: typeof o.muteMs === "number" ? o.muteMs : 2000,
+      timers: timers,
       onChange: function (s) {
         player.setMuted(s.muted);
         noteKey = s.expired ? "troll_mute_expired" : "";
@@ -879,7 +1158,41 @@ var Core = (function () {
         var p = captcha.current();
         dialog = { type: "captcha", prompt: p.prompt, cells: p.cells, message: captchaMessage };
       }
-      return { dialog: dialog, note: noteKey && t[noteKey] ? t[noteKey] : "", bar: loading ? percent : -1 };
+      return {
+        dialog: dialog,
+        note: noteKey && t[noteKey] ? t[noteKey] : "",
+        bar: loading ? bar.percent() : -1,
+        barSay: sayText(),
+        second: secondText()
+      };
+    }
+
+    // The saying above the bar while it runs backwards (and climbs again).
+    function sayText() {
+      var list = t.troll_rewind_says;
+      if (!loading || !isList(list)) return "";
+      var i = bar.say();
+      return i >= 0 && i < list.length ? list[i] : "";
+    }
+
+    function secondText() {
+      var pairs = t.troll_impatient;
+      if (!second || !isList(pairs) || !pairs[second.idx]) return "";
+      return second.stage === 1 ? pairs[second.idx].first : pairs[second.idx].then;
+    }
+
+    // A click on the open bar: "Don't be so impatient", a moment later the bar is reset to 0 and loads anew.
+    function startImpatient() {
+      var pairs = t.troll_impatient;
+      if (!isList(pairs) || !pairs.length || (second && second.stage === 1)) return;
+      // The first pair is always the first one of the list, the next ones change.
+      var mine = { idx: second ? pickTrack(pairs.length, rnd, second.idx) : 0, stage: 1 };
+      second = mine;
+      timers.set(function () {
+        mine.stage = 2;
+        bar.reset();
+        notify();
+      }, typeof o.impatientMs === "number" ? o.impatientMs : 1800);
     }
 
     function notify() {
@@ -899,16 +1212,18 @@ var Core = (function () {
         else if (kind === "laden") {
           if (!loading) {
             loading = true;
-            percent = 0;
+            bar = createLoadingBar({ rnd: rnd, says: isList(t.troll_rewind_says) ? t.troll_rewind_says.length : 0 });
             noteKey = "";
-          }
+          } else startImpatient();
         } else if (kind === "captcha") {
           captchaOpen = true;
           captchaMessage = "";
         } else if (kind === "falsch") {
           player.next();
           // From what is audible (at least the floor), so a slider at 0 still gets a real +10 percent.
-          player.setGain(louder(Math.max(player.gain(), typeof o.minGain === "number" ? o.minGain : 0)), true);
+          // The wrong button never makes it quieter: at most gainMax, and at least what it was (slider up to 2 with left louder).
+          var was = Math.max(player.gain(), typeof o.minGain === "number" ? o.minGain : 0);
+          player.setGain(Math.min(player.gainMax(), Math.max(player.gain(), louder(was))), true);
         }
         return notify();
       },
@@ -933,8 +1248,12 @@ var Core = (function () {
       // ms since the bar started; returns the percent shown.
       tick: function (ms) {
         if (!loading) return -1;
-        percent = Math.max(percent, loadingPercent(ms));
-        return percent;
+        return bar.tick(ms);
+      },
+      // The saying above the bar right now ("" when there is none) and when the bar moves again (see createLoadingBar).
+      say: sayText,
+      barIdle: function () {
+        return loading ? bar.idle() : -1;
       },
       setTexts: function (next) {
         t = next || {};
@@ -980,9 +1299,11 @@ var Core = (function () {
     var readOnly = false;
     var level = base * gain;
     var fadeId = null;
+    // The largest slider value (standard 1; the left-louder prank raises it to 2). The audio volume stays capped at 1.
+    var gainMax = 1;
 
     function recalc() {
-      level = muted ? 0 : base * Math.max(gain, floor);
+      level = muted ? 0 : clamp01(base * Math.max(gain, floor));
     }
 
     function applyLevel() {
@@ -1144,13 +1465,23 @@ var Core = (function () {
       // The slider value; noSave keeps it out of the storage (for animations that save at the end).
       setGain: function (g, noSave) {
         var n = typeof g === "number" || typeof g === "string" ? Number(g) : NaN;
-        gain = isFinite(n) ? clamp01(n) : 1;
+        gain = isFinite(n) ? Math.min(Math.max(n, 0), gainMax) : 1;
         recalc();
-        if (vstore && !noSave && !readOnly) vstore.set(gain);
+        if (vstore && !noSave && !readOnly) vstore.set(clamp01(gain));
+        applyLevel();
+      },
+      // Allows slider values above 1 (up to max, at most 2): the effective volume is still capped at 1.
+      setGainMax: function (m) {
+        gainMax = typeof m === "number" && isFinite(m) ? Math.min(Math.max(m, 1), 2) : 1;
+        gain = Math.min(gain, gainMax);
+        recalc();
         applyLevel();
       },
       gain: function () {
         return gain;
+      },
+      gainMax: function () {
+        return gainMax;
       },
       // Lowest share (0..1) of the damped volume the music may have (the prank slider can not go below it).
       setFloor: function (f) {
@@ -1273,6 +1604,7 @@ var Core = (function () {
     musicVolume: musicVolume,
     musicTitle: musicTitle,
     musicView: musicView,
+    sloganHidden: sloganHidden,
     speakerIcon: speakerIcon,
     createMusicStore: createMusicStore,
     createMusicPlayer: createMusicPlayer,
@@ -1287,12 +1619,26 @@ var Core = (function () {
     funPlan: funPlan,
     louder: louder,
     rubberBand: rubberBand,
-    createReverse: createReverse,
+    leftLouderGain: leftLouderGain,
+    leftLouderPos: leftLouderPos,
+    percentText: percentText,
+    approach: approach,
+    createGum: createGum,
+    jitterValue: jitterValue,
+    createJitter: createJitter,
+    shyMove: shyMove,
+    shyGrabbable: shyGrabbable,
+    shyHeld: shyHeld,
+    shyStart: shyStart,
+    leftLouderStart: leftLouderStart,
+    createFleeHome: createFleeHome,
+    createTrailing: createTrailing,
     rectDistance: rectDistance,
     fleeTarget: fleeTarget,
     createConfirm: createConfirm,
     createExpiringMute: createExpiringMute,
     loadingPercent: loadingPercent,
+    createLoadingBar: createLoadingBar,
     createCaptcha: createCaptcha,
     createButtonTroll: createButtonTroll,
     throwLanding: throwLanding,

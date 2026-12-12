@@ -48,7 +48,10 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .brand #brandName { flex: 1 1 auto; min-width: 0; font-size: 1.3vw; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand .sub { position: relative; display: flex; align-items: flex-start; margin-top: 1vh; }
 .brand #slogan { flex: 1 1 auto; min-width: 0; font-size: .7vw; line-height: 1.35; color: #a9a2c4; }
-.brand .hints { flex: none; max-width: 40%; margin-left: .8vw; text-align: right; }
+/* The hints (blocked music, prank note) lie over the slogan line, left aligned, and wrap; the slogan is hidden meanwhile
+   (spec 007), but keeps its place, so the tile never changes its height. */
+.brand .hints { position: absolute; left: 0; top: 0; right: 0; text-align: left; }
+.brand #slogan.gone { visibility: hidden; }
 /* The sound pill is a real box in the flow: slider (or the prank) left, speaker button right. */
 .soundpill { flex: none; display: flex; align-items: center; margin-left: .8vw; padding: .65vh .6vw; border-radius: 999px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(157, 108, 240, .28); }
 .soundpill .volume, .soundpill .troll { flex: none; width: 7vw; height: max(18px, 1.5vw); margin-right: .5vw; }
@@ -82,16 +85,17 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .troll .dice button { width: max(18px, 1.5vw); height: max(18px, 1.5vw); padding: 0; border: 0; border-radius: 6px; background: transparent; color: #c3a6ff; cursor: pointer; }
 .troll .dice button:hover { color: #fff; background: rgba(157, 108, 240, .25); }
 .troll .dice span { margin-left: .5vw; font-size: .7vw; color: #a9a2c4; }
-/* The prank note lies over the slogan line, so the tile never grows. */
-.trollnote { position: absolute; right: 0; top: 0; z-index: 2; max-width: 100%; padding: 0 0 0 .6vw; background: rgba(16, 19, 38, .97); text-align: right; white-space: nowrap; font-size: max(10px, .7vw); line-height: 1.35; color: #c3a6ff; }
-/* The "music off" hint takes the place of the prank note under the sound pill; while it shows, the note waits. */
-.musictitle { margin-left: auto; max-width: 12vw; text-align: right; font-size: max(10px, .6vw); color: #a9a2c4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The prank note takes the place of the slogan (see .hints). */
+.trollnote { font-size: max(10px, .7vw); line-height: 1.35; color: #c3a6ff; }
+/* The "music off" hint takes the place of the prank note; while it shows, the note waits. */
+.musictitle { font-size: max(10px, .7vw); line-height: 1.35; color: #a9a2c4; }
 .musictitle:not(.hide) + .trollnote { display: none; }
 
-/* Prank sliders (spec 006): the reverse slider with its lying arrow, the rubber band slider. */
-.troll .rev { display: flex; align-items: center; width: 100%; height: 100%; }
-.troll .rev .slide { flex: 1 1 auto; min-width: 0; }
-.troll .rev .arrow { flex: none; width: 1.4em; margin-left: .3vw; text-align: center; font-size: max(12px, .9vw); line-height: 1; color: #c3a6ff; }
+/* Prank sliders (spec 007): left louder with its percent display; the shy knob slides, the chewing gum knob is a ball like the throw slider. */
+.troll .ll { display: flex; align-items: center; width: 100%; height: 100%; }
+.troll .ll .slide { flex: 1 1 auto; min-width: 0; }
+.troll .ll .out { flex: none; width: 3.4em; margin-left: .3vw; text-align: right; font-size: .95em; line-height: 1; color: #a9a2c4; }
+.troll .tball.shy { transition: left .12s ease-out; }
 
 /* The pill runs away (spec 006): it leaves its place, a ghost of the same size keeps the header row as it was. */
 .soundpill.away { position: fixed; z-index: 40; margin: 0; background: rgba(16, 19, 38, .96); box-shadow: inset 0 0 0 1px rgba(157, 108, 240, .5), 0 6px 24px rgba(0, 0, 0, .55); }
@@ -110,7 +114,10 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .trolldlg .cgrid { display: flex; flex-wrap: wrap; margin-top: 1vh; }
 .trolldlg .cell { width: 33.333%; height: max(40px, 3.2vw); padding: 0; border: 3px solid transparent; border-radius: 10px; background: rgba(255, 255, 255, .08); background-clip: padding-box; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif; font-size: max(20px, 1.8vw); line-height: 1; color: #eef; cursor: pointer; }
 .trolldlg .cell.sel { border-color: #b07cff; background-color: rgba(157, 108, 240, .4); }
-.trolldlg .loadtext { margin-bottom: .8vh; }
+.trolldlg .tfield { padding: 1vh .7vw; border-radius: 10px; background: rgba(255, 255, 255, .06); }
+.trolldlg .tfield.second { margin-top: 1vh; min-height: 3.6em; color: #c3a6ff; }
+.trolldlg .loadtext { margin-bottom: .4vh; }
+.trolldlg .loadsay { min-height: 1.35em; margin-bottom: .5vh; font-size: .9em; color: #ff9db1; }
 .trolldlg .loadbar { height: max(8px, .9vh); border-radius: 6px; background: rgba(255, 255, 255, .14); overflow: hidden; cursor: pointer; }
 .trolldlg .loadbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6b33c9, #b07cff); }
 .trolldlg .loadpct { margin-top: .5vh; text-align: right; font-size: .85em; color: #a9a2c4; }

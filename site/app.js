@@ -142,6 +142,15 @@
 
   var music = null;
 
+  // A hint (blocked music, prank note) takes the place of the slogan: the slogan is hidden, not removed, so the tile keeps its height.
+  function syncSlogan() {
+    var title = $("musicTitle").className.indexOf("hide") < 0 ? $("musicTitle").textContent : "";
+    var note = $("trollNote").className.indexOf("hide") < 0 ? $("trollNote").textContent : "";
+    var node = $("slogan");
+    var cls = (" " + node.className + " ").replace(" gone ", " ").replace(/^\s+|\s+$/g, "");
+    node.className = Core.sloganHidden(title, note) ? (cls ? cls + " gone" : "gone") : cls;
+  }
+
   function renderMusic() {
     if (!music) return;
     var s = music.state();
@@ -157,6 +166,7 @@
     $("musicTitle").textContent = text;
     $("musicTitle").setAttribute("title", text);
     show("musicTitle", text !== "");
+    syncSlogan();
     var vol = $("volume");
     var dimNodes = [vol, $("troll")];
     for (var di = 0; di < dimNodes.length; di++) {
@@ -170,7 +180,7 @@
 
   // ---------------------------------------------------------------- volume slider and pranks (specs 004 and 006)
 
-  var TROLL_TEXT = { wurf: "troll_throw", rutsch: "troll_slide", binaer: "troll_binary", wuerfel: "troll_dice", umgekehrt: "troll_reverse", gummi: "troll_rubber" };
+  var TROLL_TEXT = { wurf: "troll_throw", rutsch: "troll_slide", binaer: "troll_binary", wuerfel: "troll_dice", gummi: "troll_rubber", linkslauter: "troll_leftlouder", kaugummi: "troll_gum", zitter: "troll_jitter", schuechtern: "troll_shy" };
   var funSlider = "";
   var trollOn = false;
   var planApplied = false;
@@ -311,7 +321,7 @@
     }, false);
   }
 
-  // Rubber band slider: after letting go it snaps back to full volume and swings a little.
+  // Rubber band slider: after letting go it snaps back to full volume and stops dead there (no bouncing).
   function buildRubber(box) {
     var input = sliderInput(box);
     input.value = String(Math.round(music.gain() * 100));
@@ -332,30 +342,148 @@
     }, false);
   }
 
-  // Reverse slider: sliding down makes it louder, every release flips the direction, the little arrow lies.
-  function buildReverse(box) {
-    var wrap = el("div", "rev");
+  // Left louder: pushing to the left makes it louder (200 percent at the far left, minGain at the far right), the display shows the percent.
+  // Prankees only (nothing is saved), so the boost above 1 is allowed here and nowhere else.
+  function buildLeftLouder(box) {
+    var wrap = el("div", "ll");
     var input = sliderInput(wrap);
-    var arrow = el("span", "arrow");
-    wrap.appendChild(arrow);
+    var out = el("span", "out");
+    wrap.appendChild(out);
     box.appendChild(wrap);
-    var rev = Core.createReverse();
-    function showArrow() {
-      arrow.textContent = rev.arrow() === "left" ? "←" : "→";
-    }
-    // The slider position that gives the current volume in the current direction.
-    function position() {
-      return Math.round((rev.inverted() ? 1 - music.gain() : music.gain()) * 100);
-    }
-    input.value = String(position());
-    showArrow();
+    var min = CONFIG.troll.minGain;
+    music.setGainMax(2);
+    var start = Core.leftLouderStart(music.gain(), min);
+    input.value = String(Math.round(start.pos * 100));
+    out.textContent = Core.percentText(start.gain);
     input.addEventListener("input", function () {
-      setGain(rev.gain(Number(input.value) / 100));
+      var g = Core.leftLouderGain(Number(input.value) / 100, min);
+      out.textContent = Core.percentText(g);
+      setGain(g, true);
     }, false);
-    input.addEventListener("change", function () {
-      rev.release();
-      input.value = String(position());
-      showArrow();
+  }
+
+  function ballPlace(ball, v) {
+    ball.style.left = (v * 100) + "%";
+  }
+
+  // Chewing gum: the knob follows the mouse with a tenth of the movement; after the release it is drawn back slowly.
+  function buildGum(box) {
+    var bar = el("div", "tbar");
+    var ball = el("div", "tball");
+    box.appendChild(bar);
+    box.appendChild(ball);
+    var gum = Core.createGum({ min: CONFIG.troll.minGain });
+    var drag = null;
+    ballPlace(ball, music.gain());
+    ball.addEventListener("mousedown", function (e) {
+      if (stopAnimation) stopAnimation();
+      gum.grab(music.gain());
+      drag = { sx: e.clientX, w: bar.getBoundingClientRect().width || 1 };
+      e.preventDefault();
+    }, false);
+    document.addEventListener("mousemove", function (e) {
+      if (!drag) return;
+      var v = gum.move((e.clientX - drag.sx) / drag.w);
+      ballPlace(ball, v);
+      setGain(v, true);
+    }, false);
+    document.addEventListener("mouseup", function () {
+      if (!drag) return;
+      drag = null;
+      gum.release();
+      animate(function (dt) {
+        var v = gum.step(dt);
+        ballPlace(ball, v);
+        setGain(v, true);
+        return !gum.done();
+      });
+    }, false);
+  }
+
+  // Jitter: the knob shakes by a few percent all the time, never below minGain. One requestAnimationFrame loop, only while the page is visible.
+  function buildJitter(box) {
+    var input = sliderInput(box);
+    var jitter = Core.createJitter({ rnd: Math.random, min: CONFIG.troll.minGain, amp: 0.05, intervalMs: 60 });
+    var base = music.gain();
+    jitter.setBase(base);
+    input.value = String(Math.round(base * 100));
+    input.addEventListener("input", function () {
+      base = Number(input.value) / 100;
+      jitter.setBase(base);
+    }, false);
+    var id = 0;
+    var last = 0;
+    function frame(now) {
+      id = 0;
+      if (document.hidden) return;
+      var dt = last ? Math.min((now - last) / 1000, 0.25) : 0;
+      last = now;
+      var v = jitter.step(dt, false);
+      if (v !== null) {
+        input.value = String(Math.round(v * 100));
+        setGain(v, true);
+      }
+      id = window.requestAnimationFrame(frame);
+    }
+    function start() {
+      if (id || document.hidden) return;
+      last = 0;
+      id = window.requestAnimationFrame(frame);
+    }
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        if (id) window.cancelAnimationFrame(id);
+        id = 0;
+      } else start();
+    }, false);
+    start();
+  }
+
+  // Shy knob: it slips away from the mouse along the bar; it can only be held at the far right (full volume).
+  function buildShy(box) {
+    var bar = el("div", "tbar");
+    var ball = el("div", "tball shy");
+    box.appendChild(bar);
+    box.appendChild(ball);
+    // Only full volume can be set, so the knob starts there (every other spot could not be grabbed).
+    var pos = Core.shyStart(music.gain());
+    var held = false;
+    var lastShy = 0;
+    var slipTimer = 0;
+    ballPlace(ball, pos);
+    if (music.gain() !== pos) setGain(pos, true);
+    ball.addEventListener("mousedown", function (e) {
+      e.preventDefault();
+      if (Core.shyGrabbable(pos)) held = true;
+    }, false);
+    document.addEventListener("mousemove", function (e) {
+      var now = new Date().getTime();
+      if (!held && now - lastShy < 30) return;
+      lastShy = now;
+      var r = bar.getBoundingClientRect();
+      var x = (e.clientX - r.left) / (r.width || 1);
+      if (held) {
+        // Pulled to the left the knob follows a moment, then slips ahead of the mouse back to the right and stays at 1.
+        ballPlace(ball, Math.min(1, Math.max(0, x)));
+        if (slipTimer) window.clearTimeout(slipTimer);
+        slipTimer = window.setTimeout(function () {
+          slipTimer = 0;
+          pos = Core.shyHeld(x, 0.15);
+          ballPlace(ball, pos);
+          setGain(pos, true);
+        }, 60);
+        return;
+      }
+      // Only a mouse at the bar counts; a mouse far above or below it leaves the knob alone.
+      if (Math.abs(e.clientY - (r.top + r.height / 2)) > 30) return;
+      var next = Core.shyMove(pos, x, 0.15);
+      if (next === pos) return;
+      pos = next;
+      ballPlace(ball, pos);
+      setGain(pos, true);
+    }, false);
+    document.addEventListener("mouseup", function () {
+      held = false;
     }, false);
   }
 
@@ -418,17 +546,22 @@
     else if (kind === "rutsch") buildSlide(box);
     else if (kind === "binaer") buildBinary(box);
     else if (kind === "wuerfel") buildDice(box);
-    else if (kind === "umgekehrt") buildReverse(box);
     else if (kind === "gummi") buildRubber(box);
+    else if (kind === "linkslauter") buildLeftLouder(box);
+    else if (kind === "kaugummi") buildGum(box);
+    else if (kind === "zitter") buildJitter(box);
+    else if (kind === "schuechtern") buildShy(box);
   }
 
   // ---------------------------------------------------------------- button pranks (spec 006)
 
   var noteTimer = null;
   var barId = 0;
+  var barTimer = 0;
   var barStart = 0;
   var barFill = null;
   var barPct = null;
+  var barSay = null;
 
   function dlgButton(text, handler) {
     var b = el("button", "tbtn");
@@ -441,25 +574,40 @@
   function stopBar() {
     if (barId) window.cancelAnimationFrame(barId);
     barId = 0;
+    if (barTimer) window.clearTimeout(barTimer);
+    barTimer = 0;
   }
 
-  function paintBar(p) {
+  function paintBar(p, say) {
     if (barFill) barFill.style.width = p + "%";
     if (barPct) barPct.textContent = p + " %";
+    if (barSay && barSay.textContent !== say) barSay.textContent = say;
   }
 
-  // The loading bar of the mute prank: runs by itself until it reaches 99 percent, then the animation ends.
-  function runBar() {
-    if (barId) return;
-    barStart = 0;
-    function frame(now) {
-      if (!barStart) barStart = now;
-      var p = button.tick(now - barStart);
-      paintBar(p);
-      if (p < 99) barId = window.requestAnimationFrame(frame);
-      else barId = 0;
+  function barFrame(now) {
+    barId = 0;
+    if (!button) return;
+    if (!barStart) barStart = now;
+    paintBar(button.tick(now - barStart), button.say());
+    var idle = button.barIdle();
+    // Animates only while the bar moves; while it waits at 99 percent a timer wakes it, no frame loop (R4).
+    if (idle === 0) barId = window.requestAnimationFrame(barFrame);
+    else if (idle > 0) {
+      barTimer = window.setTimeout(function () {
+        barTimer = 0;
+        barId = window.requestAnimationFrame(barFrame);
+      }, idle);
     }
-    barId = window.requestAnimationFrame(frame);
+  }
+
+  // The loading bar of the mute prank: climbs to 99 percent, waits, runs backwards (twice at most), climbs again.
+  // Every change of the view (a reset of the bar) wakes it up again.
+  function runBar() {
+    if (barTimer) {
+      window.clearTimeout(barTimer);
+      barTimer = 0;
+    }
+    if (!barId) barId = window.requestAnimationFrame(barFrame);
   }
 
   function buildConfirm(box, d) {
@@ -511,18 +659,28 @@
     box.appendChild(row);
   }
 
-  function buildBar(box, p) {
+  // The bar field (text, the saying over the bar, bar, percent) and below it the second field once the speaker was clicked again.
+  function buildBar(box, v) {
+    var field = el("div", "tfield");
     var text = el("div", "loadtext");
     text.textContent = t.troll_mute_loading;
+    barSay = el("div", "loadsay");
     var track = el("div", "loadbar");
     barFill = el("i");
     track.appendChild(barFill);
     barPct = el("div", "loadpct");
     track.addEventListener("click", function () { button.barClick(); }, false);
-    box.appendChild(text);
-    box.appendChild(track);
-    box.appendChild(barPct);
-    paintBar(p);
+    field.appendChild(text);
+    field.appendChild(barSay);
+    field.appendChild(track);
+    field.appendChild(barPct);
+    box.appendChild(field);
+    if (v.second) {
+      var more = el("div", "tfield second");
+      more.textContent = v.second;
+      box.appendChild(more);
+    }
+    paintBar(v.bar, v.barSay);
   }
 
   // Draws what the button prank shows: dialog, loading bar and the note in the slogan line.
@@ -531,17 +689,19 @@
     clearBox(box);
     barFill = null;
     barPct = null;
+    barSay = null;
     if (v.dialog && v.dialog.type === "confirm") buildConfirm(box, v.dialog);
     else if (v.dialog && v.dialog.type === "captcha") buildCaptcha(box, v.dialog);
-    else if (v.bar >= 0) buildBar(box, v.bar);
+    else if (v.bar >= 0) buildBar(box, v);
     show("trollDlg", box.firstChild !== null);
-    if (v.bar >= 0 && v.bar < 99) runBar();
-    else if (v.bar < 0) stopBar();
+    if (v.bar >= 0) runBar();
+    else stopBar();
     var note = $("trollNote");
     note.textContent = v.note;
     show("trollNote", v.note !== "");
+    syncSlogan();
     if (noteTimer) window.clearTimeout(noteTimer);
-    noteTimer = v.note ? window.setTimeout(function () { show("trollNote", false); }, 6000) : null;
+    noteTimer = v.note ? window.setTimeout(function () { show("trollNote", false); syncSlogan(); }, 6000) : null;
   }
 
   // Language change: the prank texts follow.
@@ -564,8 +724,11 @@
   }
 
   var ghost = null;
-  var fleeTimer = null;
-  var lastMove = 0;
+  var lastMouse = null;
+  var winTimers = {
+    set: function (fn, ms) { return window.setTimeout(fn, ms); },
+    clear: function (id) { window.clearTimeout(id); }
+  };
 
   function pillHome() {
     var chip = $("soundChip");
@@ -576,19 +739,40 @@
     ghost = null;
   }
 
+  // The way home never leads under a resting mouse: the ghost marks the home place, the mouse is the last one seen.
+  var fleeHome = Core.createFleeHome({
+    near: CONFIG.troll.fleeNear,
+    returnMs: CONFIG.troll.fleeReturnMs,
+    timers: winTimers,
+    mouse: function () { return lastMouse; },
+    home: function () {
+      var r = (ghost || $("soundChip")).getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width, h: r.height };
+    },
+    onHome: pillHome
+  });
+
+  // Every mouse event is remembered; the throttled handler also runs for the last event of a burst.
+  var moveThrottle = Core.createTrailing({
+    ms: 40,
+    now: function () { return new Date().getTime(); },
+    timers: winTimers,
+    fn: function (m) { fleeStep(m); }
+  });
+
   function onMouseMove(e) {
-    var now = new Date().getTime();
     if (!flee) return;
-    // All flights used: nothing moves any more, so the listener (and its measuring) ends here.
-    if (flee.finished()) {
-      document.removeEventListener("mousemove", onMouseMove, false);
-      return;
-    }
-    if (now - lastMove < 40) return;
-    lastMove = now;
+    lastMouse = { x: e.clientX, y: e.clientY };
+    moveThrottle.call(lastMouse);
+  }
+
+  function fleeStep(mouse) {
+    if (!flee) return;
     var chip = $("soundChip");
     var r = chip.getBoundingClientRect();
-    var res = flee.move({ x: e.clientX, y: e.clientY }, {
+    // The flight never ends, so the areas are only measured when the mouse is near enough to start a jump.
+    if (Core.rectDistance({ x: r.left, y: r.top, w: r.width, h: r.height }, mouse) >= CONFIG.troll.fleeNear) return;
+    var res = flee.move(mouse, {
       vw: document.documentElement.clientWidth,
       vh: document.documentElement.clientHeight,
       x: r.left,
@@ -608,8 +792,7 @@
     chip.className = "soundpill away";
     chip.style.left = res.x + "px";
     chip.style.top = res.y + "px";
-    if (fleeTimer) window.clearTimeout(fleeTimer);
-    fleeTimer = window.setTimeout(pillHome, CONFIG.troll.fleeReturnMs);
+    fleeHome.arm();
   }
 
   function startButtonTroll(kind) {
@@ -622,7 +805,7 @@
       onChange: renderView
     });
     if (kind === "flucht") {
-      flee = Core.createFlee({ max: CONFIG.troll.fleeMax, near: CONFIG.troll.fleeNear, edge: CONFIG.troll.fleeEdge, rnd: Math.random });
+      flee = Core.createFlee({ near: CONFIG.troll.fleeNear, edge: CONFIG.troll.fleeEdge, rnd: Math.random });
       document.addEventListener("mousemove", onMouseMove, false);
     }
   }

@@ -273,7 +273,7 @@ test("A3 dice: the value is always within 0..1 and follows the random value", fu
 // ---------------------------------------------------------------- config
 
 test("config: the list keeps its format, minGain and the flee settings exist, the way out is gone", function () {
-  assert.strictEqual(CONFIG.troll.fleeMax, 3);
+  assert.strictEqual(CONFIG.troll.fleeMax, undefined, "spec 007: the flight never ends");
   assert.strictEqual(CONFIG.troll.minGain, 0.4);
   CONFIG.troll.steamIds.forEach(function (id) { assert.ok(/^7656119[0-9]{10}$/.test(id), id); });
 });
@@ -281,14 +281,14 @@ test("config: the list keeps its format, minGain and the flee settings exist, th
 // ---------------------------------------------------------------- A6 texts, version
 
 test("A6: the slider and troll texts exist in German and English as full sentences", function () {
-  ["volume_label", "troll_throw", "troll_slide", "troll_binary", "troll_dice", "troll_reverse", "troll_rubber", "troll_stay"].forEach(function (key) {
+  ["volume_label", "troll_throw", "troll_slide", "troll_binary", "troll_dice", "troll_leftlouder", "troll_gum", "troll_jitter", "troll_shy", "troll_rubber", "troll_stay"].forEach(function (key) {
     ["de", "en"].forEach(function (l) {
       var s = LANG[l][key];
       assert.ok(typeof s === "string" && s.length > 3, l + " " + key);
     });
   });
   // these sentences or labels read by a screen reader
-  ["troll_throw", "troll_slide", "troll_binary", "troll_dice", "troll_reverse", "troll_rubber", "troll_stay"].forEach(function (key) {
+  ["troll_throw", "troll_slide", "troll_binary", "troll_dice", "troll_leftlouder", "troll_gum", "troll_jitter", "troll_shy", "troll_rubber", "troll_stay"].forEach(function (key) {
     assert.ok(/[.!?…]$/.test(LANG.de[key]), "de " + key + " ends like a sentence");
     assert.ok(/[.!?…]$/.test(LANG.en[key]), "en " + key + " ends like a sentence");
   });
