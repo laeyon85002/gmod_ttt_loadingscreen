@@ -501,11 +501,23 @@ die Autorun-Datei lädt:
   `full` einmal mit `lang=en`.
 - `addon/`: glualint; **`node --test addon/test`** prüft `logic.lua` in `wasmoon` (Fälle siehe
   `tasks.md` A1). Danach Lauf auf dem lokalen Testserver nach B11 und B12. Teamkill und Treffer
-  brauchen einen zweiten Menschen. **Vorschlag (offen, Leon entscheidet):** `config.json` bekommt
-  den Testschalter `countBots` (Standard `false`, nur für diesen Lauf `true`), damit Leon allein mit
-  den Bots des Testing-Tools prüfen kann; danach Gegenprobe mit `false` („Bots zählen nicht“) und
-  Schalter entfernen. Ohne Schalter braucht der Lauf einen zweiten Client. Danach stimmen die
-  Zeilen in D1. Online und Karten wie in B3, B6, B7.
+  brauchen einen zweiten Menschen. **Testschalter `countBots` (freigegeben, Code-Review C1):**
+  `config.json` bekommt `countBots` (Standard `false`, nur für Prüfläufe `true`), damit Leon allein
+  mit den Bots des Testing-Tools prüfen kann. Bots zählen dann unter erfundenen IDs
+  `765611900000` plus fünfstelligem Index, **unter** `76561197960265728` (der ersten echten
+  SteamID64; kein Konto liegt darunter). Bei `false` verwirft das Addon solche IDs beim Zählen, beim
+  Einlesen von `pending.json` und `pending_stats.json` und beim Senden; Bots buchen nie Minuten je
+  Map. Der Dienst verwirft sie im Ingest ohne die Meldung abzuweisen (`isBotId`); eine Prüfung der
+  Bot-Zähler in D1 ist damit nur gegen einen lokalen Dienst ohne diese Filterung möglich, sonst
+  zeigt der Lauf die Zähler in den Meldungen (Logzeilen, `wrangler tail`). Nach jedem Lauf mit
+  `countBots: true` und nach dem Abschalten: Gegenprobe mit `false` („Bots zählen nicht“),
+  `countBots` aus `config.json` entfernen und **als Aufräumschritt** auf der D1 (`wrangler d1
+  execute DB --remote`), falls ein Dienst ohne Filterung lief:
+  `DELETE FROM players WHERE id < '76561197960265728'; DELETE FROM activity WHERE id <
+  '76561197960265728'; DELETE FROM weapon_hits WHERE id < '76561197960265728'; DELETE FROM online
+  WHERE id < '76561197960265728'; DELETE FROM profiles WHERE id < '76561197960265728'; DELETE FROM
+  staff WHERE id < '76561197960265728';` (17-stellige IDs, der Textvergleich ist der numerische).
+  Danach stimmen die Zeilen in D1. Online und Karten wie in B3, B6, B7.
 - **Rauchtest je Merge:** `?demo=1` lädt ohne Konsolenfehler; `GET /v1/activity/<id>` enthält
   `stats`; `GET /v1/facts`, `/v1/online` und `/v1/maps/ttt_talsperre` antworten `200`.
 

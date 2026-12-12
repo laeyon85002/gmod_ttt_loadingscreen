@@ -285,7 +285,9 @@ Die 14 neuen, Deutsch und Englisch:
 
 - Keine Rangliste und kein Vergleich mit anderen Spielern; Server-Fakten nennen keine Namen.
 - Zähler und Strecke beginnen beim Rollout bei null.
-- Fällt der Dienst aus, puffert das Addon wie bei der Spielzeit, mit festen Obergrenzen. Eine
+- Fällt der Dienst aus, puffert das Addon die Spielzeit mit festen Obergrenzen. Zähler, Strecke
+  und Minuten je Map behält es für höchstens drei Fehlversuche (etwa 15 Minuten) und verwirft sie
+  dann samt allem, was inzwischen dazukam (Plan, Versuchszähler der Zusatzdaten). Eine
   Meldung, die der Dienst angenommen hat, deren Antwort aber nicht ankommt, kann doppelt zählen (wie
   001, Code-Review Befund 6); ebenso eine Meldung, die beim Mapwechsel noch unterwegs war.
 - Weist der Dienst Zusatzdaten als ungültig ab (ein Fehler im Addon), verwirft das Addon sie mit

@@ -146,7 +146,8 @@ npm test`, `cd worker && npm ci && npm test`, neu `cd addon && npm ci && npm tes
   001 bis auf die Fehlerbehandlung unverändert.
 - A3 Zähler je SteamID64: Todesarten, erster Tod, Teamkills, Treffer mit Tick-Entprellung; nur
   `ROUND_ACTIVE`; Rundenphase über `gameloop.GetRoundState()` mit Rückfall auf `GetRoundState()`.
-  Testschalter `countBots` in `config.json` nur, wenn Leon ihn freigibt (Plan, „Prüfung“).
+  Testschalter `countBots` in `config.json` (freigegeben): Bots zählen unter erfundenen IDs unter
+  `76561197960265728`; nach dem Prüflauf `DELETE` für diesen Bereich (Plan, „Prüfung“, Code-Review C1).
 - A4 Strecke: Timer 1 s, Filter über `logic.acceptStep`, Bezugspunkt bei Spawn und Tod zurücksetzen.
 - A5 Minuten je Map nur über `logic.bookNewMinutes` (in `Account` und den beiden Rundungen), nie in
   `AddBuffered`, beim Zurücklegen oder in `LoadPending`; Melden in vier getrennten Arten nach Plan,
