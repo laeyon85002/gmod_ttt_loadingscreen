@@ -123,8 +123,26 @@ in festen Formen (geprüft an zwei Rollen-Addons von TTT-2):
 zieht die Namen mit den vier Formen heraus (reine Funktion `logic.parseLangNames`, getestet).
 Kein Ausführen fremder Sprachdateien auf dem Server (sie rufen Client-Funktionen auf und würden
 globale Tabellen anfassen). Werte mit Rückstrich, Verkettung oder langen Strings (`[[…]]`) werden
-übergangen. Fehlt ein Name, schickt das Addon ihn nicht; die Seite macht dann den internen Namen
-lesbar (Spec R3).
+übergangen; ein Kommentar (`-- …`) oder `;` nach dem Wert ist erlaubt (Planprüfung G4). Fehlt ein
+Name, schickt das Addon ihn nicht; die Seite macht dann den internen Namen lesbar (Spec R3). Das
+gilt auch für ältere Rollen-Addons ganz ohne Sprachdatei oder mit dem veralteten Ordner `lang/`
+(`sv_main.lua:234–241`, dort als veraltet gemeldet); A0 zählt, welche installierten Rollen das
+betrifft.
+
+## 2a. Team einer Rolle
+
+- `roleData.defaultTeam` ist ein String. Feste Teams: `TEAM_INNOCENT = "innocents"`,
+  `TEAM_TRAITOR = "traitors"`, `TEAM_NONE = "nones"` (`sh_init.lua:81–83`).
+- Eigene Teams legt `roles.InitCustomTeam(name, data)` an: Name = `string.lower(name) .. "s"`
+  (`roles.lua:451–461`), etwa `TEAM_JESTER` = `"jesters"` (`TTT-2/ttt2-role_jes`,
+  `roles/jester/shared.lua:7`, `:25`) oder `"serialkillers"` (`ttt2-role_sk`, `:7`, `:22`).
+- Fehlt das Team, setzt TTT2 `TEAM_NONE` (`roles.lua:226`, in `SetupData`, beide Realms).
+- Unterrollen erben das Team der Grundrolle in `roles.SetBaseRole` (`roles.lua:656`). Das Addon
+  liest also nur `role.defaultTeam`; TTT2 hat Rückfall und Vererbung dann schon angewendet.
+- Detective hat `TEAM_INNOCENT` (`roles/detective/shared.lua:14`), steht also in „Unschuldige“.
+- Grenzfall: Ein eigenes Team einer Rolle mit 32 Zeichen im Namen hat 33 Zeichen und passt nicht
+  auf `^[a-z0-9_]{1,32}$`. Dann geht die Rolle ohne Team mit und steht unter „Andere“, wo sie als
+  eigenes Team ohnehin stünde.
 
 ## 3. Wann ändert sich die Liste, und wie merkt das Addon es?
 
@@ -142,10 +160,18 @@ lesbar (Spec R3).
 - **Rundenbeginn:** `TTTPrepareRound` (`gameloop.lua:198`, `:781`) ist ein billiger zusätzlicher
   Prüfpunkt.
 
+- **Ruhezustand (Planprüfung W7):** Ein Server ohne Menschen hiberniert (Engine-Verhalten,
+  `sv_hibernate_think` Standard 0); dann laufen weder Think noch Timer. Ein Entprell-Timer, der
+  beim Abgang des letzten Spielers noch läuft, feuert erst beim nächsten Join, ebenso der
+  5-Minuten-Takt. Nicht im TTT2-Quelltext belegt, sondern Engine-Verhalten; ob `HTTP` im
+  Ruhezustand rausgeht und seine Antwort ankommt, misst A0.
+
 **Entscheidung für den Plan:** Callbacks auf `ttt_newroles_enabled` und jedes vorhandene
-`ttt_<name>_enabled`, entprellt 15 s; dazu Vergleich bei `TTTPrepareRound` und im
-5-Minuten-Takt. Gesendet wird nur, wenn der Fingerabdruck vom zuletzt **angenommenen** abweicht,
-und einmal nach jedem Mapstart (Lua beginnt neu, der Dienst schreibt bei gleichem Stand nichts).
+`ttt_<name>_enabled`, entprellt **2 s** (bündelt mehrere Klicks im Menü, ohne den Ruhezustand zu
+riskieren); ist kein Mensch auf dem Server, sofort. Dazu `Check` beim Abgang des letzten Menschen,
+bei `TTTPrepareRound` und im 5-Minuten-Takt. Gesendet wird nur, wenn der Fingerabdruck vom zuletzt
+**angenommenen** abweicht, und einmal nach jedem Mapstart (Lua beginnt neu, der Dienst schreibt
+bei gleichem Stand nichts). Immer nur eine Meldung im Flug; nach der Antwort wird neu verglichen.
 Ein regelmäßiges Senden ohne Änderung ist nicht nötig.
 
 ## 4. Dienst
@@ -162,7 +188,7 @@ Ein regelmäßiges Senden ohne Änderung ist nicht nötig.
 KEY, value TEXT NOT NULL)` gibt es seit `worker/migrations/0002_facts_online_maps.sql`. Die Rollen
 werden immer als Ganzes gelesen und geschrieben, nie einzeln abgefragt. Eine eigene Tabelle
 bräuchte Diff, Löschungen und bis zu 129 Anweisungen je Meldung ohne Nutzen. Wert: kanonisches
-JSON des geprüften Stands, höchstens etwa 25 KB (64 Rollen × etwa 380 Byte), weit unter der
+JSON des geprüften Stands, höchstens etwa 27 KB (64 Rollen × etwa 420 Byte samt Team), weit unter der
 Zeilengrenze. „Je Server“ heißt hier: ein Stand, denn der Dienst kennt genau einen Server (ein
 Meldeschlüssel).
 
@@ -178,8 +204,8 @@ Meldeschlüssel).
 | Geschriebene Zeilen je Tag | 100 000 | nur bei Änderung: 1 Zeile, mit dem Index des Textschlüssels 2; bei 20 Mapstarts am Tag ohne Änderung 0 |
 
 **Caching:** Antwort 15 s im Answer-Cache (Cache API plus Speicher, `worker/src/adapters/cache.js`),
-ausgeliefert mit `max-age=15`, wie `/v1/online`. Rechnung für A6: Callback, 15 s Entprellung,
-Meldung, höchstens 15 s Cache, also nach etwa 30 s auf der Seite. Lesen aus D1 höchstens 4 je
+ausgeliefert mit `max-age=15`, wie `/v1/online`. Rechnung für A6: Callback, 2 s Entprellung,
+Meldung, höchstens 15 s Cache, also nach etwa 20 s auf der Seite. Lesen aus D1 höchstens 4 je
 Minute und Rechenzentrum.
 
 ## 5. Seite
@@ -189,7 +215,14 @@ Minute und Rechenzentrum.
   Ausgeblendete Kacheln haben `display: none` (`.hide`), ihr Rand zählt nicht. Die neue Kachel
   folgt demselben Muster. `layout()` (`site/app.js`) setzt erst die festen Höhen, dann kürzt es die
   Online-Liste, bis die letzte Kachel passt. Die Rollenkachel muss **vor** dem Kürzen ihre Höhe
-  haben, also wird sie in `layout()` vor `renderOnline()` gezeichnet.
+  haben, also wird sie in `layout()` vor `renderOnline()` gezeichnet, zuerst mit einer Zeile je
+  Gruppe. Eine zweite Zeile probiert `layout()` erst danach und behält sie nur, wenn
+  `columnFits()` weiter wahr ist (Planprüfung W6). Drei Gruppen mit zwei Zeilen wären bis zu sechs
+  Pillenzeilen; in 1280×720 würde das sonst die Online-Liste verdrängen.
+- **Variante B** (`mockups/rollen.html`, Leon 2026-12-12): Kopf mit Überschrift links und
+  Modus-Pille rechts (wie `h3` mit zwei `span` der übrigen Kacheln), darunter je Gruppe eine
+  Zeile mit dem Gruppennamen in fester Breite links und den Pillen rechts. Die Zeilenbreite für
+  das Kürzen ist deshalb die Breite der Pillenspalte, nicht die der Kachel.
 - **Kontrast nach WCAG 2.x:** Kanal `c = v / 255`; linear `c ≤ 0,04045 ? c / 12,92 :
   ((c + 0,055) / 1,055)^2,4`; Leuchtdichte `L = 0,2126 R + 0,7152 G + 0,0722 B`; Kontrast
   `(L_hell + 0,05) / (L_dunkel + 0,05)`. Mit reinem Schwarz und reinem Weiß als Schriftfarbe ist
@@ -198,11 +231,14 @@ Minute und Rechenzentrum.
   Hintergrundfarbe mindestens 4,58:1. Eine dunkle Schrift wie `#111` (L ≈ 0,0052) erreicht das
   nicht mehr (schlechtester Fall etwa 4,3:1); deshalb genau `#000` und `#fff`, und die Pille ist
   deckend (kein Alpha), damit die Rechnung gilt.
-- **Zwei Zeilen mit „+x“:** Breiten hängen von Schrift und Text ab, also messen. Das Messen bleibt
-  im DOM (jede Pille einmal zeichnen, Breite samt Rand lesen, Breite der Zeile lesen); die
-  Entscheidung, wie viele passen, ist rein (`fitPills` in `core.js`): Pillen der Reihe nach in
-  Zeilen legen, die größte Zahl `k` finden, bei der `k` Pillen und eine „+x“-Pille in zwei Zeilen
-  passen. Die „+x“-Pille wird mit „+88“ gemessen (höchstens 64 Rollen, also höchstens zwei
+- **Eine oder zwei Zeilen mit „+x“ je Gruppe:** Breiten hängen von Schrift und Text ab, also
+  messen. Das Messen bleibt im DOM (jede Pille einmal zeichnen, Breite samt Rand lesen, Breite der
+  Pillenspalte lesen), **beides per `getBoundingClientRect`**, damit Pillen und Zeile gleich
+  gerundet sind (`offsetWidth` rundet auf ganze Pixel, `getBoundingClientRect` nicht; gemischt
+  kann eine Pille rechnerisch passen und im Browser umbrechen). Eine Zeile gilt mit 0,5 px
+  Toleranz als passend. Die Entscheidung, wie viele passen, ist rein (`fitPills` in `core.js`):
+  Pillen der Reihe nach in Zeilen legen, die größte Zahl `k` finden, bei der `k` Pillen und eine
+  „+x“-Pille in die erlaubten Zeilen passen. Die „+x“-Pille wird mit „+88“ gemessen (höchstens 64 Rollen, also höchstens zwei
   Ziffern). Spacing über `margin`, nicht über Flex-`gap` (Spec 002: CEF 86, teils Awesomium).
 - **Tooltip:** `title` am „+x“ mit den übrigen Namen; `title` zeigt GMod-CEF (Spec 004 nutzt es am
   Musikknopf).
