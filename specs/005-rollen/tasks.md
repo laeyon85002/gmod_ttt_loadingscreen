@@ -105,7 +105,7 @@ alte Modus-Pille ist dort schon weg; nichts davon erneut entfernen.
 
 ## Paket A: Server-Addon (`addon/`) — Sonnet `high`
 
-- [x] A0 **Erkunden auf dem lokalen Server** (parallel zu A1, vor A3), mit einer vorübergehenden [Dateien der installierten Fassung geprüft 2026-12-12, nur lesend; Live-Messungen (Ruhezustand, Callback, file.Find) bleiben bei A7]
+- [x] A0 **Erkunden auf dem lokalen Server** (parallel zu A1, vor A3), mit einer vorübergehenden
   Logzeile, die danach wieder entfernt wird:
   - `GAMEMODE.Name`, `GM.Version`; je Rolle aus `roles.GetList()` Name, `baserole`,
     `defaultTeam`, `role.color`, `role:IsSelectable(true)`, ob
@@ -119,6 +119,7 @@ alte Modus-Pille ist dort schon weg; nichts davon erneut entfernen.
     `HTTP` an (Logzeile im Callback und in `success`, dazu `wrangler tail` gegen den lokalen
     Dienst)? Ebenso für ein `HTTP` aus `PlayerDisconnected` des letzten Menschen.
   - Ergebnis in `HANDOFF.md`; weicht es von `research.md` ab, Rückfrage an den Orchestrator vor A3.
+  - Stand 2026-12-12: Dateien der installierten Fassung nur lesend geprüft, Befund in `HANDOFF.md` und der Rückmeldung; die Live-Messungen (Ruhezustand, Callback im F1-Menü, `file.Find` auf GMA-Pfade) bleiben bei A7.
 - [x] A1 **Tests zuerst** in `test/logic.test.js` (rot vor A2):
   - `activeRoles` (A1 Auswahl): aktiviert/deaktiviert; `none` fällt weg; ungültiger Name fällt
     weg; Innocent und Traitor auch mit `selectable = false`; Unterrolle von Traitor hängt nur an
