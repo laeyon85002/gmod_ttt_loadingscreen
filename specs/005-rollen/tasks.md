@@ -99,9 +99,9 @@ alte Modus-Pille ist dort schon weg; nichts davon erneut entfernen.
   zweiten nur bei `columnFits()`, Sprachwechsel löst `layout()` aus,
   `?demo=1&roles=few|many|none`. Nur `textContent`, Farben nur aus `rolesView`. Messen, dass
   „Unschuldige“ in `.grpname` nicht umbricht (de und en).
-- S4 **Vorschaubilder (A5)** nach `plan.md`, „Prüfung“ (acht Bilder: Sollwert-Tabelle samt
+- [x] S4 **Vorschaubilder (A5)** nach `plan.md`, „Prüfung“ (acht Bilder: Sollwert-Tabelle samt
   `roles=many` in 1280×720 und 1280×1024, dazu `lang=en` und `state=crowded`), je Bild die
-  Messwerte; Ablage `D:\Caches\runs\loadingscreen\005-vorschau`.
+  Messwerte; Ablage `D:\Caches\runs\gmod_ttt_loadingscreen\005-vorschau`.
 
 ## Paket A: Server-Addon (`addon/`) — Sonnet `high`
 
