@@ -14,3 +14,7 @@ Alle Tests: `site/test/fixes004.test.js` (vorher rot, jetzt gruen); `npm test` i
 | 8 | gering | toter Code `.brand .facts i` | entfernt | Test zu Nr. 1/2 (`!/\.facts i\b/`) |
 
 Grenze: Der Zustand "Binaer, Musik an" ist headless nicht zu fotografieren (Autoplay wird blockiert, Seite zeigt immer "blockiert"). Die Kaestchen im Haken-Zustand sind nur im Code geprueft.
+
+## Gegenprobe (Orchestrator, 2026-12-12)
+
+Neue Tests auf aa18a12 mit style.css, index.html, core.js und app.js von 7009315 in einer Wegwerfkopie: 9 rot von 191. Auf aa18a12: 191 gruen.
