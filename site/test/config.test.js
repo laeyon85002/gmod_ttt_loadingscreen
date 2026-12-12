@@ -93,3 +93,8 @@ test("weapon names of the standard weapons exist in both languages", function ()
     assert.ok(names[c] && names[c].de && names[c].en, c);
   });
 });
+
+test("spec 005: gamemodeNames is gone, roleBase lists the base roles in order", function () {
+  assert.strictEqual(CONFIG.gamemodeNames, undefined);
+  assert.deepStrictEqual(CONFIG.roleBase, ["innocent", "detective", "traitor"]);
+});

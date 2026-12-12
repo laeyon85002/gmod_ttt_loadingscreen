@@ -434,6 +434,138 @@ var Core = (function () {
     return { count: total, tiles: tiles.slice(0, shown), more: Math.max(total - shown, 0) };
   }
 
+  // ---------------------------------------------------------------- roles tile (spec 005)
+
+  var ROLE_NAME_RE = /^[a-z0-9_]{1,32}$/;
+  var ROLE_MAX = 64;
+  var MODE_MAX = 16;
+  var ROLE_GROUPS = ["innocents", "traitors", "others"];
+
+  // "serialkiller" -> "Serialkiller", "pirate_captain" -> "Pirate Captain".
+  function humanizeRole(name) {
+    var words = String(name).split("_");
+    var out = [];
+    for (var i = 0; i < words.length; i++) {
+      if (words[i]) out.push(words[i].charAt(0).toUpperCase() + words[i].slice(1));
+    }
+    return out.join(" ");
+  }
+
+  // The name in the page language; without one the readable internal name.
+  function roleLabel(role, lang) {
+    var text = role && typeof role[lang] === "string" ? trim(role[lang]) : "";
+    return text ? text : humanizeRole(role ? role.name : "");
+  }
+
+  function roleGroup(team) {
+    if (team === "innocents" || team === "traitors") return team;
+    return "others";
+  }
+
+  function channelLight(v) {
+    var c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  }
+
+  // WCAG 2.x relative luminance of [r, g, b] (0..255).
+  function relativeLuminance(rgb) {
+    return 0.2126 * channelLight(rgb[0]) + 0.7152 * channelLight(rgb[1]) + 0.0722 * channelLight(rgb[2]);
+  }
+
+  function contrastRatio(a, b) {
+    var x = relativeLuminance(a);
+    var y = relativeLuminance(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+
+  // Pure black or pure white text, whichever has the higher contrast on the (opaque) colour: at least 4.58:1 for any colour.
+  function roleTextColor(rgb) {
+    return contrastRatio(rgb, [0, 0, 0]) > contrastRatio(rgb, [255, 255, 255]) ? "#000" : "#fff";
+  }
+
+  function isColor(c) {
+    if (!isList(c) || c.length !== 3) return false;
+    for (var i = 0; i < 3; i++) {
+      if (typeof c[i] !== "number" || !isFinite(c[i]) || Math.floor(c[i]) !== c[i] || c[i] < 0 || c[i] > 255) return false;
+    }
+    return true;
+  }
+
+  // Sort key of a label: lower case, umlauts like their base letter.
+  function foldLabel(s) {
+    return s.toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss");
+  }
+
+  function baseRank(name, base) {
+    for (var i = 0; i < base.length; i++) if (base[i] === name) return i;
+    return base.length;
+  }
+
+  // View of the answer of /v1/roles for the page: { mode, groups: [{ key, roles: [{ name, label, bg, fg }] }] }, or null
+  // when there is nothing to show. Everything is checked again: the colours reach the page only as three whole numbers.
+  function rolesView(data, lang, base) {
+    if (!isObject(data) || !isList(data.roles)) return null;
+    var order = isList(base) ? base : [];
+    var seen = {};
+    var found = [];
+    for (var i = 0; i < data.roles.length && found.length < ROLE_MAX; i++) {
+      var r = data.roles[i];
+      if (!isObject(r) || typeof r.name !== "string" || !ROLE_NAME_RE.test(r.name) || !isColor(r.color)) continue;
+      if (Object.prototype.hasOwnProperty.call(seen, r.name)) continue;
+      seen[r.name] = true;
+      var team = typeof r.team === "string" && ROLE_NAME_RE.test(r.team) ? r.team : "";
+      found.push({
+        name: r.name,
+        group: roleGroup(team),
+        rank: baseRank(r.name, order),
+        key: foldLabel(roleLabel(r, lang)),
+        label: roleLabel(r, lang),
+        bg: "rgb(" + r.color[0] + ", " + r.color[1] + ", " + r.color[2] + ")",
+        fg: roleTextColor(r.color)
+      });
+    }
+    found.sort(function (a, b) {
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      if (a.key !== b.key) return a.key < b.key ? -1 : 1;
+      return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+    });
+    var groups = [];
+    for (var g = 0; g < ROLE_GROUPS.length; g++) {
+      var roles = [];
+      for (var j = 0; j < found.length; j++) {
+        if (found[j].group === ROLE_GROUPS[g]) roles.push({ name: found[j].name, label: found[j].label, bg: found[j].bg, fg: found[j].fg });
+      }
+      if (roles.length) groups.push({ key: ROLE_GROUPS[g], roles: roles });
+    }
+    if (!groups.length) return null;
+    var mode = typeof data.mode === "string" ? trim(data.mode) : "";
+    return { mode: mode.length >= 1 && mode.length <= MODE_MAX ? mode : null, groups: groups };
+  }
+
+  // How many pills of a group are shown (the rest becomes the "+x" pill). widths: outer width of every pill with its margin,
+  // rowWidth: width of the pill column, rows: rows allowed, moreWidth: outer width of the "+x" pill. A row counts as full
+  // at rowWidth + 0.5 (the measure is not rounded); a pill wider than the row takes a row for itself.
+  function fitPills(widths, rowWidth, rows, moreWidth) {
+    if (!(rowWidth > 0) || !(rows >= 1) || !widths.length) return 0;
+    function rowsNeeded(list) {
+      var used = 1;
+      var sum = 0;
+      for (var i = 0; i < list.length; i++) {
+        if (sum > 0 && sum + list[i] > rowWidth + 0.5) {
+          used++;
+          sum = 0;
+        }
+        sum += list[i];
+      }
+      return used;
+    }
+    if (rowsNeeded(widths) <= rows) return widths.length;
+    for (var k = widths.length - 1; k >= 1; k--) {
+      if (rowsNeeded(widths.slice(0, k).concat([moreWidth])) <= rows) return k;
+    }
+    return 0;
+  }
+
   // Random order in rounds: every index once per round, never the same index twice in a row.
   // avoid: the index shown just before a new list was set; it does not come first.
   function createShuffle(n, rnd, avoid) {
@@ -1599,6 +1731,14 @@ var Core = (function () {
     onlineRows: onlineRows,
     onlineSlots: onlineSlots,
     onlineView: onlineView,
+    humanizeRole: humanizeRole,
+    roleLabel: roleLabel,
+    roleGroup: roleGroup,
+    relativeLuminance: relativeLuminance,
+    contrastRatio: contrastRatio,
+    roleTextColor: roleTextColor,
+    rolesView: rolesView,
+    fitPills: fitPills,
     createShuffle: createShuffle,
     pickTrack: pickTrack,
     musicVolume: musicVolume,
