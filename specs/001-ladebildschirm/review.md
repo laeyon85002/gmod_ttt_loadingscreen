@@ -50,3 +50,11 @@ Kein neuer kritischer Fehler; SQL gegen lokale D1 (`wrangler dev --local`) gepr�
 | --- | --- | --- | --- |
 | 1 | wichtig | Korrektur von Code-Befund 1 ohne Test oder Gegenprobe (keine Lua-Laufzeit) | Nachweis auf dem lokalen Server: `pending.json` alter und neuer Form mit echter SteamID64 einlesen, ID in D1 stellengenau vergleichen (tasks.md, Rollout) |
 | 2 | gering | `check-secrets.sh` lief bei `git grep`-Fehler grün | Exit-Code ausgewertet, außerhalb eines Repos rot |
+
+## Nachweis Befund 1 auf dem Testserver (2026-12-12)
+
+- Gegenprobe alte Fassung (82a6d10^), `pending.json` alte Form: totalMinutes 0, Minuten verloren.
+- Neue Fassung, Listenform (4 min) und alte Form (2 min): stellengenau gebucht, lastSeen 2026-12-12, `pending.json` danach weg.
+- `/v1/staff`: 3 Eintraege (1 superadmin, 2 admin).
+- Falle: Ein leerer Server hiberniert, der Meldetimer laeuft dann nicht. Fuer den Test `+sv_hibernate_think 1`; im Betrieb unkritisch, gepufferte Minuten gehen beim naechsten Beitritt raus.
+- Testzeilen in D1 wieder geloescht.
