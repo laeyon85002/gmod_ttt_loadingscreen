@@ -850,3 +850,295 @@ lt("importExtras: anything that is not a table is ignored", async (L) => {
   `);
   assert.equal(r, true);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Roles (Spec 005, plan "Server-Addon"): activeRoles, roleTeam, roleColor, parseLangNames,
+// buildRoles, rolesFingerprint, rolesDecision
+
+const entry = (name, selectable = true, base) =>
+  `{ name = "${name}", selectable = ${selectable}${base ? `, base = "${base}"` : ""} }`;
+
+lt("validRoleName: lower case letters, digits and underscore, 1 to 32 characters", async (L) => {
+  const r = await L.run(`
+    local ok = {}
+    for i, s in ipairs({ "jester", "a", "pirate_captain", "r2d2", string.rep("a", 32) }) do ok[i] = logic.validRoleName(s) end
+    local bad = {}
+    for i, s in ipairs({ "", "Jester", "a-b", "a b", "a.b", string.rep("a", 33), "ä" }) do bad[i] = logic.validRoleName(s) end
+    return { ok, bad, logic.validRoleName(nil), logic.validRoleName(5) }
+  `);
+  assert.deepEqual(r[0], [true, true, true, true, true]);
+  assert.deepEqual(r[1], [false, false, false, false, false, false, false]);
+  assert.deepEqual([r[2], r[3]], [false, false]);
+});
+
+lt("activeRoles: enabled stay, disabled and none and invalid names fall away", async (L) => {
+  const r = await L.run(`
+    return logic.activeRoles({
+      ${entry("innocent")}, ${entry("traitor")}, ${entry("detective")},
+      ${entry("jester")}, ${entry("vampire", false)}, ${entry("none")}, ${entry("Bad Name")}, ${entry("")},
+    }, true)
+  `);
+  assert.deepEqual(r, ["innocent", "traitor", "detective", "jester"]);
+});
+
+lt("activeRoles: innocent and traitor stay even when selectable is false", async (L) => {
+  const r = await L.run(`return logic.activeRoles({ ${entry("innocent", false)}, ${entry("traitor", false)}, ${entry("detective", false)} }, true)`);
+  assert.deepEqual(r, ["innocent", "traitor"]);
+});
+
+lt("activeRoles: a sub role of traitor or innocent hangs only on itself", async (L) => {
+  const r = await L.run(`
+    return logic.activeRoles({
+      ${entry("traitor", false)}, ${entry("hitman", true, "traitor")}, ${entry("bodyguard", true, "innocent")}, ${entry("ninja", false, "traitor")},
+    }, true)
+  `);
+  assert.deepEqual(r, ["traitor", "hitman", "bodyguard"]);
+});
+
+lt("activeRoles: a sub role of a switched-off base role falls away, of an active own base role stays", async (L) => {
+  const r = await L.run(`
+    local off = logic.activeRoles({ ${entry("detective", false)}, ${entry("sheriff", true, "detective")} }, true)
+    local on = logic.activeRoles({ ${entry("sheriff", true, "detective")}, ${entry("detective", true)} }, true)
+    local own = logic.activeRoles({ ${entry("jackal")}, ${entry("sidekick", true, "jackal")} }, true)
+    local ownOff = logic.activeRoles({ ${entry("jackal", false)}, ${entry("sidekick", true, "jackal")} }, true)
+    return { off, on, own, ownOff }
+  `);
+  assert.deepEqual(r[0], []);
+  assert.deepEqual(r[1].sort(), ["detective", "sheriff"]);
+  assert.deepEqual(r[2].sort(), ["jackal", "sidekick"]);
+  assert.deepEqual(r[3], []);
+});
+
+lt("activeRoles: new roles switched off leaves only innocent, traitor and detective", async (L) => {
+  const ten = ["jester", "vampire", "jackal", "hitman", "sidekick", "bodyguard", "amnesiac", "clown", "marker", "pirate"];
+  const r = await L.run(`
+    local list = { ${entry("innocent")}, ${entry("traitor")}, ${entry("detective")} }
+    for _, n in ipairs({ ${ten.map((n) => `"${n}"`).join(", ")} }) do list[#list + 1] = { name = n, selectable = true } end
+    local noDetective = { ${entry("innocent")}, ${entry("traitor")}, ${entry("detective", false)}, ${entry("jester")} }
+    return { logic.activeRoles(list, false), logic.activeRoles(noDetective, false), logic.activeRoles(list, true) }
+  `);
+  assert.deepEqual(r[0], ["innocent", "traitor", "detective"]);
+  assert.deepEqual(r[1], ["innocent", "traitor"]);
+  assert.equal(r[2].length, 13);
+});
+
+lt("activeRoles: duplicate names count once, anything but a list gives an empty list", async (L) => {
+  const r = await L.run(`
+    return { logic.activeRoles({ ${entry("jester")}, ${entry("jester")} }, true), logic.activeRoles(nil, true), logic.activeRoles({ "x", 5, {} }, true) }
+  `);
+  assert.deepEqual(r, [["jester"], [], []]);
+});
+
+lt("roleTeam: known teams stay, upper case is lowered, anything else is nil", async (L) => {
+  const r = await L.run(`
+    return {
+      logic.roleTeam("innocents"), logic.roleTeam("traitors"), logic.roleTeam("nones"), logic.roleTeam("jesters"),
+      logic.roleTeam("Traitors"), logic.roleTeam("serialkillers_2"),
+      logic.roleTeam("team jester") == nil, logic.roleTeam("a-b") == nil, logic.roleTeam(string.rep("a", 33)) == nil,
+      logic.roleTeam(string.rep("a", 32)) == string.rep("a", 32), logic.roleTeam(5) == nil, logic.roleTeam(nil) == nil, logic.roleTeam("") == nil,
+    }
+  `);
+  assert.deepEqual(r, ["innocents", "traitors", "nones", "jesters", "traitors", "serialkillers_2", true, true, true, true, true, true, true]);
+});
+
+lt("roleColor: rounds, limits to 0 to 255, gray for anything incomplete", async (L) => {
+  const r = await L.run(`
+    return {
+      logic.roleColor(80, 173, 59), logic.roleColor(79.5, 172.4, 58.6), logic.roleColor(-5, 300, 255.4),
+      logic.roleColor(nil, 1, 2), logic.roleColor(1, "2", 3), logic.roleColor(1, 2), logic.roleColor(0 / 0, 1, 2),
+    }
+  `);
+  assert.deepEqual(r, [[80, 173, 59], [80, 172, 59], [0, 255, 255], [91, 94, 99], [91, 94, 99], [91, 94, 99], [91, 94, 99]]);
+});
+
+const LANG_KNOWN = `{ jester = true, serialkiller = true, traitor = true, detective = true, hitman = true }`;
+const langNames = (L, text) => L.run(`return logic.parseLangNames(${JSON.stringify(text)}, ${LANG_KNOWN})`);
+
+lt("parseLangNames: the four forms with double and single quotes", async (L) => {
+  const text = [
+    `L[roles.JESTER.name] = "Narr"`,
+    `L[SERIALKILLER.name] = 'Serienkiller'`,
+    `L.traitor = "Verräter"`,
+    `L["detective"] = 'Detektiv'`,
+    `L['hitman'] = "Auftragskiller"`,
+  ].join("\n");
+  const r = await langNames(L, text);
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(r).map(([k, v]) => [k, utf8(v)])),
+    { jester: "Narr", serialkiller: "Serienkiller", traitor: "Verräter", detective: "Detektiv", hitman: "Auftragskiller" }
+  );
+});
+
+lt("parseLangNames: a name not in known, a concatenated key and other keys are skipped", async (L) => {
+  const text = [
+    `L[roles.PIRATE.name] = "Pirat"`,
+    `L[UNKNOWN.name] = "Fremd"`,
+    `L.pirate = "Pirat"`,
+    `L["target_" .. JESTER.name] = "Narr als Ziel"`,
+    `L["ttt2_desc_" .. JESTER.name] = [[Beschreibung]]`,
+    `L.jester_desc = "Text"`,
+    `L.lang_name = "Deutsch"`,
+  ].join("\n");
+  assert.deepEqual(await langNames(L, text), []);
+});
+
+lt("parseLangNames: values with a backslash, a long string or a concatenation are skipped", async (L) => {
+  const text = [
+    `L.jester = "Na\\rr"`,
+    `L.hitman = [[Auftragskiller]]`,
+    `L.traitor = "Ver" .. "räter"`,
+    `L.detective = "Detektiv" .. suffix`,
+    `L[SERIALKILLER.name] = "Serien\\"killer"`,
+  ].join("\n");
+  assert.deepEqual(await langNames(L, text), []);
+});
+
+lt("parseLangNames: a comment or a semicolon after the value counts", async (L) => {
+  const text = [`L.jester = "Narr" -- Rolle`, `L.traitor = 'Verräter';`, `L.detective = "Detektiv" ; -- fertig`, `L.hitman = "Killer"   `].join("\n");
+  const r = await langNames(L, text);
+  assert.deepEqual(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, utf8(v)])), {
+    jester: "Narr",
+    traitor: "Verräter",
+    detective: "Detektiv",
+    hitman: "Killer",
+  });
+});
+
+lt("parseLangNames: umlauts stay bytes, the first hit wins, comment lines and CRLF are handled", async (L) => {
+  const text = [`-- L.jester = "Kommentar"`, `   L.jester = "Narr"\r`, `L.jester = "Zweiter"`, `L[SERIALKILLER.name] = "Serienmörder"\r`].join("\n");
+  const raw = await L.run(`return logic.parseLangNames(${JSON.stringify(text)}, ${LANG_KNOWN})`);
+  assert.equal(raw.jester, "Narr");
+  assert.equal(utf8(raw.serialkiller), "Serienmörder");
+  assert.equal(raw.serialkiller.length, "Serienmörder".length + 1, "ö is two bytes, no decoding");
+});
+
+lt("parseLangNames: empty text and anything but a string give an empty table", async (L) => {
+  assert.deepEqual(await langNames(L, ""), []);
+  assert.deepEqual(await L.run(`return logic.parseLangNames(nil, ${LANG_KNOWN})`), []);
+  assert.deepEqual(await L.run(`return logic.parseLangNames("L.jester = 'x'", nil)`), []);
+});
+
+const roleEntry = (name, extra = "") => `{ name = "${name}", team = "${name}s", color = { 10, 20, 30 }${extra} }`;
+
+lt("buildRoles: fills mode and list, sorted with the base roles first", async (L) => {
+  const r = await L.run(`
+    local p = logic.buildRoles("TTT2", {
+      { name = "vampire", team = "vampires", color = { 1, 2, 3 }, de = "Vampir", en = "Vampire" },
+      { name = "traitor", team = "traitors", color = { 209, 43, 39 } },
+      { name = "jester", team = "jesters", color = { 245, 48, 155 }, en = "Jester" },
+      { name = "innocent", team = "innocents", color = { 80, 173, 59 }, de = "Unschuldiger", en = "Innocent" },
+      { name = "detective", team = "innocents", color = { 31, 77, 191 } },
+    })
+    return p
+  `);
+  assert.equal(r.mode, "TTT2");
+  assert.deepEqual(r.list.map((e) => e.name), ["innocent", "detective", "traitor", "jester", "vampire"]);
+  assert.deepEqual(r.list[0], { name: "innocent", team: "innocents", de: "Unschuldiger", en: "Innocent", color: [80, 173, 59] });
+  assert.deepEqual(r.list[3], { name: "jester", team: "jesters", en: "Jester", color: [245, 48, 155] });
+});
+
+lt("buildRoles: 65 roles become 64 with the base roles first, the dropped ones are counted", async (L) => {
+  const r = await L.run(`
+    local entries = {}
+    for i = 1, 62 do entries[#entries + 1] = { name = string.format("a%02d", i), color = { 1, 2, 3 } } end
+    entries[#entries + 1] = { name = "traitor", color = { 1, 2, 3 } }
+    entries[#entries + 1] = { name = "innocent", color = { 1, 2, 3 } }
+    entries[#entries + 1] = { name = "zzz", color = { 1, 2, 3 } }
+    local p, dropped = logic.buildRoles("TTT2", entries)
+    local names = {}
+    for i, e in ipairs(p.list) do names[i] = e.name end
+    return { #p.list, names[1], names[2], names[3], names[64], dropped }
+  `);
+  assert.deepEqual(r, [64, "innocent", "traitor", "a01", "a62", 1]);
+});
+
+lt("buildRoles: invalid names, duplicates, bad labels, bad teams and bad colors are cleaned", async (L) => {
+  const r = await L.run(`
+    local long = string.rep("x", 33)
+    local bidi = "A" .. string.char(0xE2, 0x80, 0xAE) .. "B"
+    local p, dropped = logic.buildRoles("TTT2", {
+      { name = string.rep("a", 33), color = { 1, 2, 3 } },
+      { name = "Bad Name", color = { 1, 2, 3 } },
+      { name = "jester", team = "team jester", de = bidi, en = long, color = { 1, 2, 3 } },
+      { name = "jester", team = "jesters", color = { 9, 9, 9 } },
+      { name = "vampire", team = 5, de = 7, en = "  Vampire  ", color = { 300, -4, 7.6 } },
+      { name = "ghost", color = "red" },
+    })
+    return { p, dropped }
+  `);
+  const [p, dropped] = r;
+  assert.deepEqual(p.list, [
+    { name: "ghost", color: [91, 94, 99] },
+    { name: "jester", color: [1, 2, 3] },
+    { name: "vampire", en: "Vampire", color: [255, 0, 8] },
+  ]);
+  assert.equal(dropped, 3, "two invalid names and one duplicate");
+});
+
+lt("buildRoles: an invalid mode gives nil", async (L) => {
+  const r = await L.run(`
+    local e = { { name = "innocent", color = { 1, 2, 3 } } }
+    return { logic.buildRoles(nil, e) == nil, logic.buildRoles("", e) == nil, logic.buildRoles(string.rep("m", 17), e) == nil, logic.buildRoles(5, e) == nil, logic.buildRoles(string.rep("m", 16), e) ~= nil }
+  `);
+  assert.deepEqual(r, [true, true, true, true, true]);
+});
+
+lt("buildRoles: every color is three whole numbers, a Color-like table works too", async (L) => {
+  const r = await L.run(`
+    local p = logic.buildRoles("TTT2", {
+      { name = "a", color = { 1.4, 2.5, 3.6 } },
+      { name = "b", color = { r = 10, g = 20, b = 30, a = 255 } },
+      { name = "c", color = { 1, 2 } },
+      { name = "d" },
+    })
+    return p.list
+  `);
+  assert.deepEqual(r.map((e) => e.color), [[1, 3, 4], [10, 20, 30], [91, 94, 99], [91, 94, 99]]);
+  for (const e of r) for (const v of e.color) assert.ok(Number.isInteger(v) && v >= 0 && v <= 255);
+});
+
+lt("buildRoles: 64 roles with the longest values stay far below 128 KB", async (L) => {
+  const bytes = await L.run(`
+    local emoji32 = string.rep(string.char(0xF0, 0x9F, 0x98, 0x80), 32)
+    local entries = {}
+    for i = 1, 64 do
+      entries[i] = { name = string.format("%02d", i) .. string.rep("n", 30), team = string.format("%02d", i) .. string.rep("t", 30), de = emoji32, en = emoji32, color = { 255, 255, 255 } }
+    end
+    local p = logic.buildRoles("TTT2", entries)
+    local total = #p.mode + 40
+    for _, e in ipairs(p.list) do
+      -- every key, quote, comma and bracket counted generously, every byte of a label as a 6 byte escape
+      total = total + #e.name + #e.team + 6 * #e.de + 6 * #e.en + 120
+    end
+    return { #p.list, total }
+  `);
+  assert.equal(bytes[0], 64);
+  assert.ok(bytes[1] < 131072, `${bytes[1]} bytes`);
+});
+
+const fp = (L, mode, entries) => L.run(`return logic.rolesFingerprint(logic.buildRoles(${mode}, ${entries}))`);
+
+lt("rolesFingerprint: equal for the same roles in another order, different for color, name, mode or only the team", async (L) => {
+  const a = `{ { name = "jester", team = "jesters", de = "Narr", en = "Jester", color = { 245, 48, 155 } }, { name = "traitor", team = "traitors", color = { 209, 43, 39 } } }`;
+  const reordered = `{ { name = "traitor", team = "traitors", color = { 209, 43, 39 } }, { name = "jester", team = "jesters", de = "Narr", en = "Jester", color = { 245, 48, 155 } } }`;
+  const color = a.replace("245, 48, 155", "245, 48, 156");
+  const name = a.replace('"jester"', '"jesterx"');
+  const team = a.replace('"jesters"', '"fools"');
+  const label = a.replace('"Narr"', '"Narr2"');
+  const base = await fp(L, '"TTT2"', a);
+  assert.equal(typeof base, "string");
+  assert.equal(await fp(L, '"TTT2"', reordered), base);
+  for (const [what, other] of [["color", await fp(L, '"TTT2"', color)], ["name", await fp(L, '"TTT2"', name)], ["team", await fp(L, '"TTT2"', team)], ["label", await fp(L, '"TTT2"', label)], ["mode", await fp(L, '"TTT3"', a)]]) {
+    assert.notEqual(other, base, `${what} must change the fingerprint`);
+  }
+});
+
+lt("rolesDecision: the same as the accepted or the rejected list skips, a new one sends", async (L) => {
+  const r = await L.run(`
+    return {
+      logic.rolesDecision("A", "A", nil), logic.rolesDecision("A", nil, "A"), logic.rolesDecision("A", "B", "C"),
+      logic.rolesDecision("A", nil, nil), logic.rolesDecision("B", "A", "B"),
+    }
+  `);
+  assert.deepEqual(r, ["skip", "skip", "send", "send", "skip"]);
+});
