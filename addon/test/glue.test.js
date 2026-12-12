@@ -34,7 +34,11 @@ const FAKE_GMOD = String.raw`
   }
   file = {
     Exists = function(p) return _files[p] ~= nil end,
-    Read = function(p) return _files[p] end,
+    -- The language files of TTT2 live in the LUA path; a call without it or with another path reads nothing in GMod.
+    Read = function(p, path)
+      if p:find("^terrortown/") and path ~= "LUA" then error("file.Read(" .. p .. "): the path must be LUA, not " .. tostring(path)) end
+      return _files[p]
+    end,
     Write = function(p, c) _files[p] = c end,
     Delete = function(p) _files[p] = nil end,
     CreateDir = function() end,
@@ -89,7 +93,10 @@ const FAKE_GMOD = String.raw`
 
   -- Spec 005: TTT2 roles. Nothing of it exists until setupRoles() runs (the other tests have no TTT2).
   _cv, _cvcb, _find = {}, {}, {}
-  function file.Find(pattern) return _find[pattern] or {}, {} end
+  function file.Find(pattern, path)
+    if path ~= "LUA" then error("file.Find(" .. pattern .. "): the path must be LUA, not " .. tostring(path)) end
+    return _find[pattern] or {}, {}
+  end
   function GetConVar(name)
     if _cv[name] == nil then return nil end
     return { GetBool = function() return _cv[name] == true end }
@@ -110,6 +117,8 @@ const FAKE_GMOD = String.raw`
     local role = { name = name, index = index, defaultTeam = o.team, notSelectable = o.notSelectable, color = o.color or { r = 10, g = 20, b = 30, a = 255 } }
     if o.base then role.baserole = o.base end
     function role.IsSelectable(self, avoidHook)
+      -- Without avoidHook the role would ask the hook of other addons, which differs per round.
+      if avoidHook ~= true then error("IsSelectable must be called with avoidHook = true") end
       if o.fail then error("IsSelectable failed") end
       if name == "innocent" or name == "traitor" then return true end
       if name ~= "detective" and not GetConVar("ttt_newroles_enabled"):GetBool() then return false end
