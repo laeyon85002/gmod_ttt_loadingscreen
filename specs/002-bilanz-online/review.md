@@ -346,3 +346,7 @@ Kein Befund, aber vermerkt: `getTopMap` liest `map_minutes` ganz (Index `(map, m
 month = ?`); bei etwa 70 Zeilen je Monat ohne Belang.
 
 Gesamturteil: mergebar nach Behebung von C1.
+
+## Gegenprobe Orchestrator Code-Review (2026-12-12)
+
+C1 per Ruecknahme (Kern und Addon auf 9c52cf9, Tests HEAD): worker 1 rot, addon 7 rot; HEAD worker 201/201, addon 73/73, site 101/101 gruen.
