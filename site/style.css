@@ -49,7 +49,7 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .musicbtn.off { color: #8d86a8; }
 .musicbtn.off .wave { display: none; }
 .musicbtn.off .strike { display: inline; }
-.musictitle { position: absolute; top: 1.1vh; right: max(34px, 2.6vw); max-width: 9vw; font-size: max(10px, .6vw); color: #a9a2c4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.musictitle { position: absolute; top: .9vh; right: max(34px, 2.6vw); max-width: 12vw; font-size: max(10px, .6vw); color: #a9a2c4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand .logo { width: 2.6vw; height: 2.6vw; border-radius: 10px; margin-right: .8vw; flex: none; object-fit: cover; background: #7a3fd1; }
 .brand b { font-size: 1.3vw; }
 .brand span { display: block; font-size: .7vw; color: #a9a2c4; margin-top: .3vh; }
