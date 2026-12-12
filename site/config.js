@@ -113,7 +113,9 @@ var CONFIG = {
   // Pranks (spec 004): players on this list (SteamID64 strings) get a music button that runs away and a silly volume slider.
   // giveUpMs: after this time a link brings the normal slider; fleeMax: how often the button runs away per load.
   troll: {
-    steamIds: [],
+    steamIds: [
+      "76561198142177237" // Eclipse (STEAM_0:1:90955754)
+    ],
     giveUpMs: 15000,
     fleeMax: 3
   },

@@ -394,7 +394,7 @@ test("A5: a click before the link appeared (no way yet) changes nothing, and a l
 test("A5: the default wait is 15 seconds", function () {
   assert.strictEqual(CONFIG.troll.giveUpMs, 15000);
   assert.strictEqual(CONFIG.troll.fleeMax, 3);
-  assert.deepStrictEqual(CONFIG.troll.steamIds, []);
+  CONFIG.troll.steamIds.forEach(function (id) { assert.ok(/^7656119[0-9]{10}$/.test(id), id); });
 });
 
 // ---------------------------------------------------------------- A6 texts, version
