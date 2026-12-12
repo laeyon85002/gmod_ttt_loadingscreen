@@ -996,15 +996,20 @@ end
 -- { name, selectable, base } (base = name of the base role or nil). Rules in this order:
 -- invalid name or none: out; innocent and traitor: always in; new roles off: only the detective, and
 -- only if selectable; otherwise selectable must be true; a sub role of a base role other than
--- innocent or traitor needs that base role to be in.
+-- innocent or traitor needs that base role to be in. The second result counts the roles that would
+-- be on but fall away for their invalid name (a role that is off anyway is not counted).
 function M.activeRoles(entries, newRolesEnabled)
-	local out = {}
-	if type(entries) ~= "table" then return out end
+	local out, badNames = {}, 0
+	if type(entries) ~= "table" then return out, badNames end
 
 	local seen, passed, order = {}, {}, {}
 
 	for _, e in ipairs(entries) do
-		if type(e) == "table" and M.validRoleName(e.name) and e.name ~= "none" and not seen[e.name] then
+		if type(e) == "table" and type(e.name) == "string" and not M.validRoleName(e.name) then
+			if e.selectable == true and newRolesEnabled ~= false then
+				badNames = badNames + 1
+			end
+		elseif type(e) == "table" and M.validRoleName(e.name) and e.name ~= "none" and not seen[e.name] then
 			seen[e.name] = true
 			local name = e.name
 			local ok
@@ -1032,7 +1037,7 @@ function M.activeRoles(entries, newRolesEnabled)
 		end
 	end
 
-	return out
+	return out, badNames
 end
 
 -- Name to display name from the text of a language file (never run it). Forms:

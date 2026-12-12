@@ -44,7 +44,13 @@ const FAKE_GMOD = String.raw`
     CreateDir = function() end,
   }
   util = { TableToJSON = json, JSONToTable = function(s) return _json[s] end }
-  HTTP = function(req) _http[#_http + 1] = req end
+  -- Like GMod, HTTP() answers false when the request cannot even be started (then neither callback runs).
+  _httpFail = false
+  HTTP = function(req)
+    if _httpFail then return false end
+    _http[#_http + 1] = req
+    return true
+  end
   game = { GetMap = function() return "ttt_test" end }
   player = { GetHumans = function() return _humans end, GetAll = function() return _humans end }
   engine = { TickCount = function() return _tick end }
@@ -737,4 +743,96 @@ gt("roles: more than 64 roles are cut with one log line per map start", async ({
   assert.deepEqual(roleNames(bodies[0]).slice(0, 3), ["innocent", "detective", "traitor"]);
   const logs = (await L.run(`return _log`)).filter((l) => /roles/.test(l) && /not reported/.test(l));
   assert.equal(logs.length, 1);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Review Paket A (Spec 005): errors in the hooks (B2), HTTP() answering false (B3), dropped names (B4)
+
+gt("roles: an error in the check never leaves the hooks, the timer or the ConVar callback, and nothing stays in flight", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    _humans = {}
+    local real = HTTP
+    HTTP = function() error("boom") end
+    local p = mkPlayer(pid(1))
+    setCv("ttt_jester_enabled", false) -- nobody there: at once; the list differs from now on, every check wants to send
+    callHook("TTTPrepareRound")
+    _humans = { p }
+    callHook("PlayerDisconnected", p)
+    setCv("ttt_vampire_enabled", false) -- a human is there: the 2 s timer
+    _timers["loadingscreen_report_roles_change"].fn()
+    _humans = {}
+    setCv("ttt_vampire_enabled", true) -- nobody there: at once
+    HTTP = real
+  `);
+  const failed = (await L.run(`return _log`)).filter((l) => /roles check failed.*boom/.test(l));
+  assert.equal(failed.length, 5, "one log line per failed check");
+  await L.run(`tick()`);
+  assert.equal((await rolesBodies(L)).length, 2, "after the error the next tick sends again, nothing stuck in flight");
+});
+
+gt("roles: an error in the fingerprint leaves the hook and is logged", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    local real = string.format
+    string.format = function() error("no format") end
+    local ok, err = pcall(callHook, "TTTPrepareRound")
+    string.format = real
+    assert(ok, tostring(err))
+  `);
+  assert.ok((await L.run(`return _log`)).some((l) => /roles check failed.*no format/.test(l)));
+});
+
+gt("roles: HTTP() answering false counts as a failed request, nothing stays in flight until the map changes (B3)", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    _httpFail = true
+    mapStart()
+  `);
+  assert.equal((await rolesBodies(L)).length, 0);
+  assert.ok((await L.run(`return _log`)).some((l) => /roles report failed \(0\)/.test(l)));
+  await L.run(`_httpFail = false tick()`);
+  assert.equal((await rolesBodies(L)).length, 1, "the next tick sends: nothing stuck in flight");
+});
+
+gt("HTTP() answering false keeps the play time minutes for the next tick, like a failed request (B3)", async ({ L, parsed }) => {
+  await L.run(`
+    startAddon()
+    callHook("PlayerInitialSpawn", mkPlayer(pid(1)))
+    _now = _now + 6 * 60
+    _httpFail = true
+    tick()
+  `);
+  assert.equal((await parsed()).length, 0);
+  const logs = await L.run(`return _log`);
+  assert.ok(logs.some((l) => /player report failed \(0\), minutes stay buffered/.test(l)));
+  await L.run(`_httpFail = false tick()`);
+  const bodies = await parsed();
+  assert.deepEqual(bodies[0], { players: [{ id: "76561198000000001", minutes: 6 }] });
+});
+
+gt("roles: a selectable role with an invalid name is counted in the log line, once per map start (B4)", async ({ L }) => {
+  await L.run(`
+    setupRoles(nil, function(list)
+      list[#list + 1] = mkRole("Bad Role", 70, { team = "bads" })
+      list[#list + 1] = mkRole("worse-role", 71, { team = "bads" })
+      list[#list + 1] = mkRole("off role", 72, { team = "bads", notSelectable = true })
+    end)
+    _cv["ttt_Bad Role_enabled"] = true
+    _cv["ttt_worse-role_enabled"] = true
+    startAddon()
+    mapStart()
+  `);
+  const bodies = await rolesBodies(L);
+  assert.deepEqual(roleNames(bodies[0]), ["innocent", "detective", "traitor", "hitman", "jester", "vampire"]);
+  const logs = (await L.run(`return _log`)).filter((l) => /roles/.test(l) && /not reported/.test(l));
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /^\[loadingscreen\] 2 roles not reported/);
 });

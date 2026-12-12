@@ -924,9 +924,21 @@ lt("activeRoles: new roles switched off leaves only innocent, traitor and detect
 
 lt("activeRoles: duplicate names count once, anything but a list gives an empty list", async (L) => {
   const r = await L.run(`
-    return { logic.activeRoles({ ${entry("jester")}, ${entry("jester")} }, true), logic.activeRoles(nil, true), logic.activeRoles({ "x", 5, {} }, true) }
+    return { logic.activeRoles({ ${entry("jester")}, ${entry("jester")} }, true), logic.activeRoles(nil, true), (logic.activeRoles({ "x", 5, {} }, true)) }
   `);
   assert.deepEqual(r, [["jester"], [], []]);
+});
+
+lt("activeRoles: the second result counts the roles that would be on but have an invalid name", async (L) => {
+  const r = await L.run(`
+    local _, bad = logic.activeRoles({
+      ${entry("jester")}, ${entry("Bad Role")}, ${entry("worse-role")}, ${entry("off role", false)}, ${entry("x".repeat(33))}, ${entry("innocent")},
+    }, true)
+    local _, off = logic.activeRoles({ ${entry("detective")}, ${entry("Bad Role")} }, false)
+    local _, none = logic.activeRoles(nil, true)
+    return { bad, off, none }
+  `);
+  assert.deepEqual(r, [3, 0, 0], "a role that is off anyway is not counted, nor one hidden by 'new roles off'");
 });
 
 lt("roleTeam: known teams stay, upper case is lowered, anything else is nil", async (L) => {

@@ -94,7 +94,9 @@ return function(ctx)
 		local newRoles = GetConVar("ttt_newroles_enabled")
 		local built = {}
 
-		for _, name in ipairs(logic.activeRoles(entries, newRoles == nil or newRoles:GetBool())) do
+		local active, badNames = logic.activeRoles(entries, newRoles == nil or newRoles:GetBool())
+
+		for _, name in ipairs(active) do
 			local role = byName[name]
 
 			built[#built + 1] = {
@@ -108,7 +110,9 @@ return function(ctx)
 
 		local mode = istable(GAMEMODE) and logic.validName(GAMEMODE.Name, logic.LIMITS.mode) or "TTT2"
 
-		return logic.buildRoles(mode, built)
+		local payload, dropped = logic.buildRoles(mode, built)
+
+		return payload, (dropped or 0) + badNames
 	end
 
 	local function Check()
@@ -142,7 +146,7 @@ return function(ctx)
 		inflight = true
 		recheck = false
 
-		ctx.Post(util.TableToJSON({
+		local started, err = pcall(ctx.Post, util.TableToJSON({
 			roles = payload
 		}), function(code)
 			inflight = false
@@ -165,6 +169,21 @@ return function(ctx)
 				Check()
 			end
 		end)
+
+		-- A request that could not even be started must not hold the single place in flight.
+		if not started then
+			inflight = false
+			ctx.Log("roles check failed: " .. tostring(err))
+		end
+	end
+
+	-- GMod catches no error in a hook, a ConVar callback or a timer: one failing check must not leave them.
+	local function SafeCheck()
+		local ok, err = pcall(Check)
+
+		if not ok then
+			ctx.Log("roles check failed: " .. tostring(err))
+		end
 	end
 
 	local function OnChange()
@@ -172,12 +191,12 @@ return function(ctx)
 
 		-- An empty server hibernates and runs no timer, so it reports at once.
 		if #player.GetHumans() == 0 then
-			Check()
+			SafeCheck()
 
 			return
 		end
 
-		timer.Create(CHANGE_TIMER, CHANGE_DELAY, 1, Check)
+		timer.Create(CHANGE_TIMER, CHANGE_DELAY, 1, SafeCheck)
 	end
 
 	local function Watch()
@@ -202,11 +221,11 @@ return function(ctx)
 			if human ~= ply then return end
 		end
 
-		Check()
+		SafeCheck()
 	end)
 
 	hook.Add("TTTPrepareRound", "loadingscreen_report_roles_round", function()
-		Check()
+		SafeCheck()
 	end)
 
 	ctx.init[#ctx.init + 1] = function()
@@ -218,7 +237,7 @@ return function(ctx)
 
 		LoadNames()
 		Watch()
-		timer.Simple(START_DELAY, Check)
+		timer.Simple(START_DELAY, SafeCheck)
 	end
 
 	ctx.tick[#ctx.tick + 1] = Check
