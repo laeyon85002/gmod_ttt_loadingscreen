@@ -135,3 +135,15 @@ Anführungszeichen im Wert, war schon grün und sichert nur).
 
 **6 gering: Messungen offen.** `tasks.md` A0 vermerkt die vier ungemessenen Punkte, A7 listet sie
 als Messaufgabe im laufenden Spiel.
+
+## Review Paket S (2026-12-12, offen)
+
+Gesamturteil: mergebar nach Behebung. Noch nicht behoben, Seite nicht gemergt.
+
+- S1 wichtig, offen fuer Leons Entscheidung: Die Rollenkachel kostet die Online-Liste viel. 16:9 mit 16 Spielern: 2 statt 4 Reihen. 1366x768: 1 statt 4. 2560x1080, 3440x1440, 1920x800 und 1600x600: Online-Kachel ganz weg. Gemessen wurde gegen roles=none (`app.js:1150-1153`, `index.html:53`). Moeglicher Vorrang: Die Online-Liste behaelt mindestens eine Reihe. Sonst klappt die Rollenkachel auf den Kopf mit +x zusammen oder rueckt hinter onlineCard.
+- S2 gering: Toleranz in fitPills auf 0,05 statt 0,5, den Test "+0,4 passt" umdrehen.
+- S3 gering: Rollenname `_` ergibt eine leere Pille. Rohnamen zeigen oder verwerfen.
+- S4 gering: In rolesView erst sortieren, dann auf 64 kappen (sonst faellt die Grundrolle weg).
+- S5 gering: Dunkle Pillen bekommen einen Rand `box-shadow: inset 0 0 0 1px rgba(255,255,255,.18)`. Orchestrator-Entscheidung: einbauen.
+- S6 gering: Cache-Version beim zweiten Merge angleichen (007-nachtrag v=016, 005-seite v=017, Test trolle4.test.js:181).
+- S7 gering: Testluecken. layout() nur ueber die Reihenfolge im Quelltext geprueft. Die innerHTML-Suche um outerHTML und insertAdjacentHTML erweitern. Sollwerte gegen roles=none eintragen.
