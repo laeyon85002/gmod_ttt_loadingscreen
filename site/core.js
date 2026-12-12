@@ -498,11 +498,12 @@ var Core = (function () {
   }
 
   // What the music button shows. The card carries no song title (Leon, 2026-12-12); only the
-  // blocked hint appears as text. Title and artist stay in the tooltip as attribution.
+  // blocked hint appears as text. No song title anywhere, not even in the tooltip (Leon, 2026-12-12);
+  // the attribution lives in site/audio/CREDITS.md.
   function musicView(s, t) {
     if (s.blocked) return { text: t.music_blocked, label: t.music_blocked };
     var label = s.on ? t.music_label_off : t.music_label_on;
-    return { text: "", label: s.title ? label + " (" + s.title + ")" : label };
+    return { text: "", label: label };
   }
 
   // The saved on/off choice. Anything that goes wrong with the storage means "on" and no error.
