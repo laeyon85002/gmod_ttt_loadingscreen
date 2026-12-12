@@ -62,12 +62,14 @@ stehen hier, damit er sie kippen kann.
 
 - **Wann gezählt wird:** Tode, Teamkills und Treffer zählen nur in der laufenden Runde (nicht in
   Vorbereitung und Nachspiel). Die Strecke zählt immer, solange man lebt und läuft.
-- **Bots:** Ein Ereignis zählt nur, wenn alle Beteiligten Menschen sind. Ein Teamkill an einem Bot
-  oder ein Treffer auf einen Bot zählt nicht. Stirbt ein Bot als Erster, ist in dieser Runde niemand
-  „Erster“.
+- **Bots:** Ein Ereignis zählt nur, wenn alle beteiligten Spieler Menschen sind. Die Welt, Props
+  und andere Gegenstände dürfen beteiligt sein (Sturz, Ertrinken, Explosionsfass). Ein Teamkill an
+  einem Bot oder ein Treffer auf einen Bot zählt nicht. Stirbt ein Bot als Erster, ist in dieser
+  Runde niemand „Erster“; ein Mensch, den ein Bot tötet, kann Erster sein.
 - **Todesart:** Jeder Tod zählt höchstens in einer Art, in dieser Reihenfolge: Brechstange,
-  Explosion, Fallschaden, Ertrinken. Wer per Brechstange in die Tiefe geschubst wird, stirbt also an
-  Fallschaden (die Brechstange hat ihn nicht getötet).
+  Explosion, Fallschaden, Ertrinken. Brechstange heißt: Schlag mit der Brechstange. Wer per
+  Brechstange in die Tiefe geschubst wird, stirbt an Fallschaden, und der Sturzschaden zählt auch
+  nicht als Treffer der Brechstange.
 - **Teamkill:** Täter und Opfer sind verschiedene Menschen im selben Team (TTT2 entscheidet). Gezählt
   wird beim Täter.
 - **Treffer:** Ein Treffer ist ein Schaden mit einer Waffe an einem anderen Menschen. Schrotkugeln
@@ -136,6 +138,7 @@ mindestens 1 ist. Die Umrechnungen nehmen die gesamte Spielzeit bzw. Strecke des
 | Bohemian Rhapsody, 5:55 min | Das ist {n} Mal Bohemian Rhapsody. Galileo wäre heiser. | That is Bohemian Rhapsody {n} times. Galileo would be hoarse. |
 | Herzschlag, 70 je Minute | Dein Herz hat dabei etwa {n} Mal geschlagen. In manchen Runden schlug es schneller. | Your heart beat about {n} times meanwhile. In some rounds it beat faster. |
 | Apollo 11 zum Mond, 76 h | Apollo 11 brauchte 76 h bis zum Mond. Du hast {pct} % davon geschafft, nur ohne Mond. | Apollo 11 took 76 h to reach the moon. You made {pct} % of that, just without the moon. |
+| ab 76 h stattdessen | In der Zeit wärst du {n} Mal zum Mond geflogen. Apollo 11 lässt grüßen. | In that time you could have flown to the moon {n} times. Apollo 11 says hi. |
 
 **b) Pannen-Zähler je Spieler:**
 
@@ -213,7 +216,8 @@ Die 14 neuen, Deutsch und Englisch:
 ## Abnahme
 
 - B1: **Kartenname mit Anzeigenamen.** Auf `ttt_talsperre` mit Anzeigenamen „Talsperre“ steht groß
-  „Talsperre“, daneben klein „(ttt_talsperre)“.
+  „Talsperre“, daneben klein „(ttt_talsperre)“. Groß- und Kleinschreibung des Kartennamens spielt
+  dabei keine Rolle.
 - B2: **Kartenname ohne Anzeigenamen.** Hat die Map in `maps.json` keinen Anzeigenamen, steht nur
   der technische Name, ohne Klammer. Gleicht der Anzeigename dem technischen Namen (ohne Groß und
   Klein), ebenso.
@@ -252,12 +256,17 @@ Die 14 neuen, Deutsch und Englisch:
 - B15: **Team-Karte weg.** Die Seite hat keine eigene Team-Karte mehr.
 - B16: **Spalte ohne Lücken.** Die Kacheln der rechten Spalte beginnen oben bündig und stehen mit
   festem, gleichem Abstand untereinander; unter der letzten Kachel bleibt der Rest frei, keine Kachel
-  wird nach unten gedrückt. Fehlt eine Kachel, rücken die folgenden nach. Wird die Spalte höher als
-  der Bildschirm, zeigt die Online-Liste weniger Avatare und als letzte Stelle „+N weitere“; keine
-  Kachel ragt über den unteren Rand. Geprüft per Vorschaubild in 1920×1080 und 1280×720 in
-  mindestens drei Zuständen: alles da mit 16 Spielern online, ohne Spielerkarte und ohne Online-Liste,
-  Dienst nicht erreichbar. Je Bild gemessen: Abstände zwischen den Kacheln (gleich auf ±1 px) und
-  Unterkante der letzten Kachel (innerhalb des Fensters).
+  wird nach unten gedrückt oder gestaucht. Fehlt eine Kachel, rücken die folgenden nach. Fakt- und
+  Spruch-Kachel haben eine feste Höhe für ihren längsten Text; wechselt der Text, bewegt sich nichts
+  darunter. Wird die Spalte höher als der Bildschirm, zeigt die Online-Liste eine Reihe weniger und
+  als letzte Stelle „+N weitere“; passt auch eine Reihe nicht, entfällt die Online-Liste. Keine
+  Kachel ragt über den unteren Rand, keine schneidet Inhalt ab. Geprüft per Vorschaubild in
+  1920×1080, 1280×720 und 1280×1024 in den Zuständen „16 online“, „24 online“, „ohne Spielerkarte
+  und ohne Online-Liste“ und „Dienst nicht erreichbar“, jeweils mit dem längsten Spruch und Fakt.
+  Sollwert in allen drei Auflösungen: 16 online in vier Reihen ohne „+N“; 24 online in vier Reihen
+  mit 19 Avataren und „+5 weitere“. Je Bild gemessen: Abstände zwischen den Kacheln (gleich auf
+  ±1 px), Unterkante der letzten Kachel (innerhalb des Fensters), Inhalt je Kachel nicht
+  abgeschnitten, Zahl der Reihen.
 - B17: **Ausfallsicher wie 001 (A7).** Ist der Dienst nicht erreichbar, lädt die Seite vollständig:
   technischer Kartenname, Fortschritt, Serverkachel, Hintergründe und Sprüche erscheinen;
   Spielerkarte, Online-Liste und Fakten fallen weg. Kein Fehlertext, kein leerer Kasten.
@@ -268,16 +277,20 @@ Die 14 neuen, Deutsch und Englisch:
   Dienst deutlich in der Gratis-Stufe; auch ein Server, der rund um die Uhr voll ist, bleibt unter
   der Hälfte des Schreiblimits (Schätzung im Plan).
 - B20: **Bestehendes läuft weiter.** Spielzeiten, Verlauf und Profile verhalten sich wie in 001.
-  Ein Addon der Fassung 001 kann weiter an den neuen Dienst melden.
+  Ein Addon der Fassung 001 kann weiter an den neuen Dienst melden. Wird eine Meldung mit
+  Zusatzdaten abgewiesen, kommt die Spielzeit trotzdem weiter an, auch über Stunden.
 - B21: **Abnahme durch Leon** beim Verbinden mit dem lokalen Server.
 
 ## Grenzen
 
 - Keine Rangliste und kein Vergleich mit anderen Spielern; Server-Fakten nennen keine Namen.
 - Zähler und Strecke beginnen beim Rollout bei null.
-- Fällt der Dienst aus, puffert das Addon wie bei der Spielzeit. Eine Meldung, die der Dienst
-  angenommen hat, deren Antwort aber nicht ankommt, kann doppelt zählen (wie 001, Code-Review
-  Befund 6).
+- Fällt der Dienst aus, puffert das Addon wie bei der Spielzeit, mit festen Obergrenzen. Eine
+  Meldung, die der Dienst angenommen hat, deren Antwort aber nicht ankommt, kann doppelt zählen (wie
+  001, Code-Review Befund 6); ebenso eine Meldung, die beim Mapwechsel noch unterwegs war.
+- Weist der Dienst Zusatzdaten als ungültig ab (ein Fehler im Addon), verwirft das Addon sie mit
+  einer Logzeile, statt es endlos neu zu versuchen. Die Spielzeit geht getrennt und ist davon nie
+  betroffen.
 - Der Spieler, der gerade lädt, steht nicht in der Online-Liste.
 
 ## Offene Punkte
