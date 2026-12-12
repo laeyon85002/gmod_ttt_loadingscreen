@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Serverkachel – Varianten</title>
+<style>
+body{margin:0;padding:28px;background:#07080f;font-family:Segoe UI,sans-serif;color:#ece9f7}
+h2{font-size:15px;color:#c3a6ff;letter-spacing:.12em;text-transform:uppercase;margin:26px 0 8px}
+p.n{color:#a9a2c4;font-size:13px;margin:0 0 10px;max-width:520px}
+.card{width:470px;background:#0f1122;border:1px solid rgba(157,108,240,.18);border-radius:20px;padding:18px 20px;box-sizing:border-box}
+.logo{width:52px;height:52px;border-radius:12px;background:#fff url(../site/img/logo.jpg) center/cover;flex:none}
+.name{font-size:25px;font-weight:800;line-height:1.1}
+.slogan{font-size:13.5px;color:#a9a2c4;line-height:1.35;margin-top:4px}
+.pill{display:inline-flex;align-items:center;gap:10px;border-radius:999px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(157,108,240,.28)}
+.spk{width:22px;height:22px;color:#c3a6ff;flex:none}
+input[type=range]{-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;background:linear-gradient(90deg,#9d6cf0 70%,rgba(255,255,255,.18) 70%);outline:none;margin:0}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#b07cff;box-shadow:0 0 8px #8f55ee}
+.row{display:flex;align-items:center;gap:14px}
+.sep{height:1px;background:rgba(157,108,240,.16);margin:14px -20px 12px}
+.ic{display:inline-flex;width:34px;height:34px;border-radius:50%;align-items:center;justify-content:center}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><symbol id="s" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol></svg>
+
+<p class="n">Die TTT2-Pille zieht mit Spec 005 in die neue Kachel „Modus und Rollen“. Deshalb fehlt sie hier in allen drei Varianten.</p>
+
+<h2>A · Ton als Fußleiste</h2>
+<p class="n">Oben stehen Logo, Name und Slogan, ruhig und ohne Konkurrenz. Darunter liegt über die ganze Breite eine schmale Tonleiste mit Lautsprecher, Regler und Prozentzahl.</p>
+<div class="card">
+  <div class="row"><div class="logo"></div><div><div class="name">SuperSport1988</div><div class="slogan">Täuschen, verwirren, überleben – oder dabei spektakulär scheitern.</div></div></div>
+  <div class="sep"></div>
+  <div class="row" style="gap:12px"><svg class="spk"><use href="#s"/></svg><input type="range" value="70" style="flex:1"><span style="font-size:12.5px;color:#a9a2c4;width:34px;text-align:right">70 %</span></div>
+</div>
+
+<h2>B · Ton neben dem Namen</h2>
+<p class="n">Die Kopfzeile hat links Logo und Name, rechts auf gleicher Höhe eine kompakte Ton-Pille. Der Slogan läuft darunter über die volle Breite.</p>
+<div class="card">
+  <div class="row"><div class="logo"></div><div class="name" style="flex:1">SuperSport1988</div>
+    <div class="pill" style="padding:7px 12px"><input type="range" value="70" style="width:90px"><svg class="spk"><use href="#s"/></svg></div></div>
+  <div class="slogan" style="margin-top:10px">Täuschen, verwirren, überleben – oder dabei spektakulär scheitern.</div>
+</div>
+
+<h2>C · Nur Lautsprecher, Regler auf Klick</h2>
+<p class="n">Rechts sitzt nur ein runder Lautsprecher-Knopf, vertikal mittig zur Kachel. Ein Klick klappt den Regler daneben auf, ein zweiter klappt ihn zu. Unten ist das aufgeklappt gezeigt.</p>
+<div class="card">
+  <div class="row"><div class="logo"></div><div style="flex:1"><div class="name">SuperSport1988</div><div class="slogan">Täuschen, verwirren, überleben – oder dabei spektakulär scheitern.</div></div>
+    <span class="ic pill"><svg class="spk" style="width:18px;height:18px"><use href="#s"/></svg></span></div>
+</div>
+<div class="card" style="margin-top:10px">
+  <div class="row"><div class="logo"></div><div style="flex:1"><div class="name">SuperSport1988</div><div class="slogan">Täuschen, verwirren, überleben – oder dabei spektakulär scheitern.</div></div>
+    <span class="pill" style="padding:0 6px 0 14px;height:34px"><input type="range" value="70" style="width:80px"><span class="ic" style="width:24px"><svg class="spk" style="width:18px;height:18px"><use href="#s"/></svg></span></span></div>
+</div>
+</body></html>
