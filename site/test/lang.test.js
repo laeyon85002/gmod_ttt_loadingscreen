@@ -35,12 +35,13 @@ test("German texts use real umlauts, no ae/oe/ue spellings of common words", fun
 });
 
 test("the new keys from the plan exist", function () {
-  ["fact_title", "facts_mode","online_title", "online_count", "online_more", "legend_team", "quote_mark"].forEach(function (k) {
+  ["fact_title", "online_title", "online_count", "online_more", "legend_team", "quote_mark"].forEach(function (k) {
     assert.ok(LANG.de[k] && LANG.en[k], k);
   });
   assert.strictEqual(LANG.de.fact_title, "Unnützes Wissen");
   assert.strictEqual(LANG.en.fact_title, "Useless facts");
-  assert.strictEqual(LANG.de.facts_mode, "Modus");
+  assert.strictEqual(LANG.de.facts_mode, undefined, "the mode pill shows only the mode, no label");
+  assert.strictEqual(LANG.en.facts_mode, undefined);
   assert.strictEqual(LANG.en.facts_slots, undefined, "slots are not shown in the server tile any more");
   assert.strictEqual(LANG.de.facts_slots, undefined);
   assert.strictEqual(LANG.de.online_more, "+{n} weitere");
