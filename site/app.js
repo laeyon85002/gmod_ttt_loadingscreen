@@ -135,6 +135,7 @@
     renderMe();
     rebuildFacts();
     renderMusic();
+    refreshTrollLanguage();
   }
 
   // ---------------------------------------------------------------- waiting music
@@ -148,7 +149,7 @@
     var text = view.text;
     var label = view.label;
     var btn = $("musicBtn");
-    var icon = Core.speakerIcon(s, music.gain());
+    var icon = Core.speakerIcon(s, trollOn ? Math.max(music.gain(), CONFIG.troll.minGain) : music.gain());
     btn.className = "musicbtn" + (icon === "high" ? "" : " " + icon);
     btn.setAttribute("aria-pressed", s.on && !s.blocked ? "true" : "false");
     btn.setAttribute("aria-label", label);
@@ -167,13 +168,14 @@
     renderTrollTexts();
   }
 
-  // ---------------------------------------------------------------- volume slider and pranks (spec 004)
+  // ---------------------------------------------------------------- volume slider and pranks (specs 004 and 006)
 
-  var TROLL_TEXT = { wurf: "troll_throw", rutsch: "troll_slide", binaer: "troll_binary", wuerfel: "troll_dice" };
-  var trollKind = "";
+  var TROLL_TEXT = { wurf: "troll_throw", rutsch: "troll_slide", binaer: "troll_binary", wuerfel: "troll_dice", umgekehrt: "troll_reverse", gummi: "troll_rubber" };
+  var funSlider = "";
   var trollOn = false;
+  var planApplied = false;
+  var button = null;
   var flee = null;
-  var trollEscape = null;
   var stopAnimation = null;
 
   function setGain(v, noSave) {
@@ -187,14 +189,13 @@
   }
 
   function renderTrollTexts() {
-    if (!trollKind) return;
-    var text = t[TROLL_TEXT[trollKind]];
-    $("troll").setAttribute("title", text);
-    $("troll").setAttribute("aria-label", text);
-    $("trollOut").textContent = t.troll_out;
+    var key = TROLL_TEXT[funSlider];
+    if (!key) return;
+    $("troll").setAttribute("title", t[key]);
+    $("troll").setAttribute("aria-label", t[key]);
   }
 
-  // One animation at a time, driven by requestAnimationFrame only while something moves (R7).
+  // One animation at a time, driven by requestAnimationFrame only while something moves (R4).
   // step(dtSeconds, nowMs) returns true while it goes on.
   function animate(step) {
     if (stopAnimation) stopAnimation();
@@ -225,6 +226,16 @@
     var e = document.createElement(tag);
     if (cls) e.className = cls;
     return e;
+  }
+
+  function sliderInput(box) {
+    var input = el("input", "slide");
+    input.type = "range";
+    input.min = "0";
+    input.max = "100";
+    input.step = "1";
+    box.appendChild(input);
+    return input;
   }
 
   // Throw slider: pull the ball back and let go, the landing point is the volume.
@@ -280,13 +291,8 @@
 
   // Slide slider: after letting go it glides to the middle; the value where it stands is what counts.
   function buildSlide(box) {
-    var input = el("input", "slide");
-    input.type = "range";
-    input.min = "0";
-    input.max = "100";
-    input.step = "1";
+    var input = sliderInput(box);
     input.value = String(Math.round(music.gain() * 100));
-    box.appendChild(input);
     input.addEventListener("input", function () {
       if (stopAnimation) stopAnimation();
       setGain(Number(input.value) / 100);
@@ -302,6 +308,54 @@
         if (!done && now - saved >= 500) saved = now;
         return !done;
       });
+    }, false);
+  }
+
+  // Rubber band slider: after letting go it snaps back to full volume and swings a little.
+  function buildRubber(box) {
+    var input = sliderInput(box);
+    input.value = String(Math.round(music.gain() * 100));
+    input.addEventListener("input", function () {
+      if (stopAnimation) stopAnimation();
+      setGain(Number(input.value) / 100);
+    }, false);
+    input.addEventListener("change", function () {
+      var from = Number(input.value) / 100;
+      var elapsed = 0;
+      animate(function (dt) {
+        elapsed += dt;
+        var v = Core.rubberBand(from, elapsed);
+        input.value = String(Math.round(v * 100));
+        setGain(v, true);
+        return elapsed < Core.RUBBER_MS / 1000;
+      });
+    }, false);
+  }
+
+  // Reverse slider: sliding down makes it louder, every release flips the direction, the little arrow lies.
+  function buildReverse(box) {
+    var wrap = el("div", "rev");
+    var input = sliderInput(wrap);
+    var arrow = el("span", "arrow");
+    wrap.appendChild(arrow);
+    box.appendChild(wrap);
+    var rev = Core.createReverse();
+    function showArrow() {
+      arrow.textContent = rev.arrow() === "left" ? "←" : "→";
+    }
+    // The slider position that gives the current volume in the current direction.
+    function position() {
+      return Math.round((rev.inverted() ? 1 - music.gain() : music.gain()) * 100);
+    }
+    input.value = String(position());
+    showArrow();
+    input.addEventListener("input", function () {
+      setGain(rev.gain(Number(input.value) / 100));
+    }, false);
+    input.addEventListener("change", function () {
+      rev.release();
+      input.value = String(position());
+      showArrow();
     }, false);
   }
 
@@ -326,7 +380,7 @@
     box.appendChild(wrap);
   }
 
-  // Dice slider: a click rolls a volume.
+  // Dice slider: a click rolls a volume (a prankee only gets values from minGain up).
   function buildDice(box) {
     var wrap = el("div", "dice");
     var btn = el("button");
@@ -345,7 +399,7 @@
     var out = el("span");
     out.textContent = Math.round(music.gain() * 100) + " %";
     btn.addEventListener("click", function () {
-      var v = Core.diceValue(Math.random);
+      var v = Core.diceValue(Math.random, CONFIG.troll.minGain);
       out.textContent = Math.round(v * 100) + " %";
       setGain(v);
     }, false);
@@ -354,65 +408,256 @@
     box.appendChild(wrap);
   }
 
-  function showTroll() {
-    var es = trollEscape.state();
-    var pranked = trollOn && !es.normal;
-    show("volume", !pranked);
-    show("troll", pranked);
-    show("trollOut", pranked && es.link);
-  }
-
-  function startTroll(plan) {
-    if (trollOn || !plan.troll || !music) return;
-    trollOn = true;
-    trollKind = plan.kind;
+  // The slider of the plan: the real one (#volume) or one built into #troll.
+  function buildSlider(kind) {
     var box = $("troll");
     clearBox(box);
-    if (plan.kind === "wurf") buildThrow(box);
-    else if (plan.kind === "rutsch") buildSlide(box);
-    else if (plan.kind === "binaer") buildBinary(box);
-    else buildDice(box);
-    flee = Core.createFlee({ max: CONFIG.troll.fleeMax, rnd: Math.random });
-    trollEscape = Core.createEscape({
-      ms: CONFIG.troll.giveUpMs,
-      onChange: function (s) {
-        if (s.normal) {
-          if (stopAnimation) stopAnimation();
-          settleGain();
-          $("volume").value = String(Math.round(music.gain() * 100));
-        }
-        showTroll();
-      }
+    show("volume", kind === "regler");
+    show("troll", kind !== "regler");
+    if (kind === "wurf") buildThrow(box);
+    else if (kind === "rutsch") buildSlide(box);
+    else if (kind === "binaer") buildBinary(box);
+    else if (kind === "wuerfel") buildDice(box);
+    else if (kind === "umgekehrt") buildReverse(box);
+    else if (kind === "gummi") buildRubber(box);
+  }
+
+  // ---------------------------------------------------------------- button pranks (spec 006)
+
+  var noteTimer = null;
+  var barId = 0;
+  var barStart = 0;
+  var barFill = null;
+  var barPct = null;
+
+  function dlgButton(text, handler) {
+    var b = el("button", "tbtn");
+    b.type = "button";
+    b.textContent = text;
+    b.addEventListener("click", handler, false);
+    return b;
+  }
+
+  function stopBar() {
+    if (barId) window.cancelAnimationFrame(barId);
+    barId = 0;
+  }
+
+  function paintBar(p) {
+    if (barFill) barFill.style.width = p + "%";
+    if (barPct) barPct.textContent = p + " %";
+  }
+
+  // The loading bar of the mute prank: runs by itself until it reaches 99 percent, then the animation ends.
+  function runBar() {
+    if (barId) return;
+    barStart = 0;
+    function frame(now) {
+      if (!barStart) barStart = now;
+      var p = button.tick(now - barStart);
+      paintBar(p);
+      if (p < 99) barId = window.requestAnimationFrame(frame);
+      else barId = 0;
+    }
+    barId = window.requestAnimationFrame(frame);
+  }
+
+  function buildConfirm(box, d) {
+    if (d.counter > 0) {
+      var cnt = el("div", "cnt");
+      cnt.textContent = Core.format(t.troll_confirm_counter, { n: d.counter });
+      box.appendChild(cnt);
+    }
+    var q = el("div", "q");
+    q.textContent = d.text;
+    box.appendChild(q);
+    var row = el("div", "row");
+    row.appendChild(dlgButton(t.troll_yes, function () { button.answer(true); }));
+    row.appendChild(dlgButton(t.troll_no, function () { button.answer(false); }));
+    box.appendChild(row);
+  }
+
+  function buildCaptcha(box, d) {
+    if (d.message) {
+      var msg = el("div", "msg");
+      msg.textContent = d.message;
+      box.appendChild(msg);
+    }
+    var q = el("div", "q");
+    q.textContent = d.prompt;
+    box.appendChild(q);
+    var grid = el("div", "cgrid");
+    var cells = [];
+    for (var i = 0; i < d.cells.length; i++) {
+      var c = el("button", "cell");
+      c.type = "button";
+      c.textContent = d.cells[i];
+      c.setAttribute("aria-label", Core.format(t.troll_captcha_cell, { n: i + 1 }));
+      c.addEventListener("click", function (e) {
+        var node = e.currentTarget;
+        node.className = node.className.indexOf(" sel") >= 0 ? "cell" : "cell sel";
+      }, false);
+      cells.push(c);
+      grid.appendChild(c);
+    }
+    box.appendChild(grid);
+    var row = el("div", "row");
+    row.appendChild(dlgButton(t.troll_captcha_submit, function () {
+      var sel = [];
+      for (var k = 0; k < cells.length; k++) if (cells[k].className.indexOf(" sel") >= 0) sel.push(k);
+      button.pick(sel);
+    }));
+    row.appendChild(dlgButton(t.troll_captcha_close, function () { button.close(); }));
+    box.appendChild(row);
+  }
+
+  function buildBar(box, p) {
+    var text = el("div", "loadtext");
+    text.textContent = t.troll_mute_loading;
+    var track = el("div", "loadbar");
+    barFill = el("i");
+    track.appendChild(barFill);
+    barPct = el("div", "loadpct");
+    track.addEventListener("click", function () { button.barClick(); }, false);
+    box.appendChild(text);
+    box.appendChild(track);
+    box.appendChild(barPct);
+    paintBar(p);
+  }
+
+  // Draws what the button prank shows: dialog, loading bar and the note in the slogan line.
+  function renderView(v) {
+    var box = $("trollDlg");
+    clearBox(box);
+    barFill = null;
+    barPct = null;
+    if (v.dialog && v.dialog.type === "confirm") buildConfirm(box, v.dialog);
+    else if (v.dialog && v.dialog.type === "captcha") buildCaptcha(box, v.dialog);
+    else if (v.bar >= 0) buildBar(box, v.bar);
+    show("trollDlg", box.firstChild !== null);
+    if (v.bar >= 0 && v.bar < 99) runBar();
+    else if (v.bar < 0) stopBar();
+    var note = $("trollNote");
+    note.textContent = v.note;
+    show("trollNote", v.note !== "");
+    if (noteTimer) window.clearTimeout(noteTimer);
+    noteTimer = v.note ? window.setTimeout(function () { show("trollNote", false); }, 6000) : null;
+  }
+
+  // Language change: the prank texts follow.
+  function refreshTrollLanguage() {
+    if (!button) return;
+    button.setTexts(t);
+    renderView(button.view());
+  }
+
+  // The flee: areas the pill must never cover (map name, percent, status text, loading bar).
+  function lockedRects() {
+    var out = [];
+    var nodes = [$("map"), $("pct"), document.querySelector(".stat"), document.querySelector(".track")];
+    for (var i = 0; i < nodes.length; i++) {
+      if (!nodes[i]) continue;
+      var r = nodes[i].getBoundingClientRect();
+      out.push({ x: r.left, y: r.top, w: r.width, h: r.height });
+    }
+    return out;
+  }
+
+  var ghost = null;
+  var fleeTimer = null;
+  var lastMove = 0;
+
+  function pillHome() {
+    var chip = $("soundChip");
+    chip.className = "soundpill";
+    chip.style.left = "";
+    chip.style.top = "";
+    if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+    ghost = null;
+  }
+
+  function onMouseMove(e) {
+    var now = new Date().getTime();
+    if (!flee) return;
+    // All flights used: nothing moves any more, so the listener (and its measuring) ends here.
+    if (flee.finished()) {
+      document.removeEventListener("mousemove", onMouseMove, false);
+      return;
+    }
+    if (now - lastMove < 40) return;
+    lastMove = now;
+    var chip = $("soundChip");
+    var r = chip.getBoundingClientRect();
+    var res = flee.move({ x: e.clientX, y: e.clientY }, {
+      vw: document.documentElement.clientWidth,
+      vh: document.documentElement.clientHeight,
+      x: r.left,
+      y: r.top,
+      w: r.width,
+      h: r.height,
+      locked: lockedRects()
     });
-    trollEscape.start();
-    showTroll();
-    renderTrollTexts();
+    if (!res.fled) return;
+    if (!ghost) {
+      ghost = document.createElement("div");
+      ghost.className = "soundpill ghost";
+      ghost.style.width = r.width + "px";
+      ghost.style.height = r.height + "px";
+      chip.parentNode.insertBefore(ghost, chip);
+    }
+    chip.className = "soundpill away";
+    chip.style.left = res.x + "px";
+    chip.style.top = res.y + "px";
+    if (fleeTimer) window.clearTimeout(fleeTimer);
+    fleeTimer = window.setTimeout(pillHome, CONFIG.troll.fleeReturnMs);
+  }
+
+  function startButtonTroll(kind) {
+    button = Core.createButtonTroll(kind, {
+      player: music,
+      rnd: Math.random,
+      t: t,
+      muteMs: CONFIG.troll.muteMs,
+      minGain: CONFIG.troll.minGain,
+      onChange: renderView
+    });
+    if (kind === "flucht") {
+      flee = Core.createFlee({ max: CONFIG.troll.fleeMax, near: CONFIG.troll.fleeNear, edge: CONFIG.troll.fleeEdge, rnd: Math.random });
+      document.addEventListener("mousemove", onMouseMove, false);
+    }
+  }
+
+  // Everybody gets a slider; players on the list get a prank slider, a prank button and music that cannot be switched off.
+  function applyPlan(plan) {
+    if (!music || trollOn || (planApplied && !plan.troll)) return;
+    planApplied = true;
+    if (stopAnimation) stopAnimation();
+    funSlider = plan.slider;
+    buildSlider(plan.slider);
+    if (plan.troll) {
+      trollOn = true;
+      music.setReadOnly(true);
+      music.setFloor(CONFIG.troll.minGain);
+      startButtonTroll(plan.button);
+    }
+    renderMusic();
   }
 
   function maybeTroll() {
-    startTroll(Core.trollPlan(steamId, CONFIG.troll.steamIds, Core.trollForced(demo, query.troll), Math.random));
+    applyPlan(Core.funPlan({
+      steamid: steamId,
+      steamIds: CONFIG.troll.steamIds,
+      troll: Core.trollForced(demo, query.troll),
+      fun: Core.trollForced(demo, query.fun),
+      rnd: Math.random
+    }));
   }
 
-  // The music button runs away from the mouse a few times; the keyboard (click without a position) never does.
-  function onMusicClick(e) {
-    if (trollOn && flee && !trollEscape.state().normal) {
-      var btn = $("musicBtn");
-      var card = $("soundChip").parentNode.parentNode; // the tile (.brand), positioned
-      var chip = $("soundChip");
-      var r = flee.click(Core.isKeyboardClick(e), {
-        w: card.clientWidth,
-        h: card.clientHeight,
-        bw: btn.offsetWidth,
-        bh: btn.offsetHeight,
-        edge: 20,
-        avoid: { x: chip.offsetLeft, y: chip.offsetTop, w: chip.offsetWidth, h: chip.offsetHeight }
-      });
-      if (r.fled) {
-        btn.style.position = "absolute";
-        btn.style.left = r.x + "px";
-        btn.style.top = r.y + "px";
-        return;
-      }
+  // The speaker button: a prank button does its trick, the others (and a blocked autoplay) switch on and off.
+  function onMusicClick() {
+    if (button && !music.state().blocked) {
+      button.click();
+      return;
     }
     music.toggle();
   }
@@ -441,7 +686,6 @@
     var vol = $("volume");
     vol.value = String(Math.round(music.gain() * 100));
     vol.addEventListener("input", function () { music.setGain(Number(vol.value) / 100); renderMusic(); }, false);
-    $("trollOut").addEventListener("click", function () { if (trollEscape) trollEscape.choose(); }, false);
     music.start();
     renderMusic();
     maybeTroll();

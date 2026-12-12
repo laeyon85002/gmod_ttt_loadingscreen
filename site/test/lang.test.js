@@ -14,6 +14,11 @@ test("no empty values", function () {
   ["de", "en"].forEach(function (l) {
     Object.keys(LANG[l]).forEach(function (k) {
       var v = LANG[l][k];
+      // lists of the pranks (spec 006): confirmation questions and captcha puzzles
+      if (Array.isArray(v)) {
+        assert.ok(v.length > 0, l + "." + k + " is an empty list");
+        return;
+      }
       assert.strictEqual(typeof v, "string", l + "." + k);
       assert.ok(v.replace(/\s/g, "").length > 0, l + "." + k + " is empty");
     });
@@ -22,6 +27,7 @@ test("no empty values", function () {
 
 test("placeholders match between languages", function () {
   Object.keys(LANG.de).forEach(function (k) {
+    if (Array.isArray(LANG.de[k])) return;
     var a = (LANG.de[k].match(/\{\w+\}/g) || []).sort().join(",");
     var b = (LANG.en[k].match(/\{\w+\}/g) || []).sort().join(",");
     assert.strictEqual(a, b, k);
