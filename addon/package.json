@@ -1,0 +1,16 @@
+{
+  "name": "gmod-ttt-loadingscreen-addon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Server addon of the SuperSport1988 loading screen: tests for the pure rules in logic.lua.",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "wasmoon": "^1.16.0"
+  }
+}
