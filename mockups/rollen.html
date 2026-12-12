@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Kachel Modus und Rollen – Varianten</title>
+<style>
+body{margin:0;padding:28px;background:#07080f;font-family:Segoe UI,sans-serif;color:#ece9f7}
+h2{font-size:15px;color:#c3a6ff;letter-spacing:.12em;text-transform:uppercase;margin:28px 0 8px}
+p.n{color:#a9a2c4;font-size:13px;margin:0 0 10px;max-width:520px}
+.card{width:470px;background:#0f1122;border:1px solid rgba(157,108,240,.18);border-radius:20px;padding:16px 20px;box-sizing:border-box}
+.head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.title{font-size:12.5px;font-weight:800;letter-spacing:.2em;color:#c3a6ff;text-transform:uppercase}
+.mode{font-size:12.5px;font-weight:800;padding:3px 12px;border-radius:999px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(157,108,240,.28)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.p{font-size:12.5px;font-weight:700;padding:4px 11px;border-radius:999px;line-height:1.2}
+.more{background:rgba(255,255,255,.08);color:#c3a6ff}
+.grp{display:flex;gap:10px;align-items:flex-start;margin-top:8px}
+.grp b{width:78px;flex:none;font-size:11.5px;color:#a9a2c4;font-weight:600;padding-top:4px}
+.dot{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#d6d2e8;margin:0 12px 6px 0}
+.dot i{width:10px;height:10px;border-radius:50%;display:inline-block}
+</style></head><body>
+<p class="n">Die Rollenfarben kommen im Spiel vom Server, so wie TTT2 sie setzt. Die Farben hier sind Beispiele. Die Schrift auf jeder Pille ist schwarz oder weiß, je nachdem, was auf der Farbe besser lesbar ist.</p>
+
+<h2>A · Pillen in Rollenfarbe (geplant)</h2>
+<p class="n">Die Überschrift steht wie bei den anderen Kacheln, rechts daneben die TTT2-Pille. Darunter folgen die Rollen als farbige Pillen, höchstens zwei Zeilen. Der Rest kommt als „+x“, mit den Namen im Tooltip.</p>
+<div class="card"><div class="head"><span class="title">Modus und Rollen</span><span class="mode">TTT2</span></div><div class="pills" id="a"></div></div>
+
+<h2>B · Nach Team sortiert</h2>
+<p class="n">Eine Zeile je Team: Unschuldige, Verräter, Neutrale. Das zeigt sofort, wer gegen wen spielt. Dafür muss der Server auch das Team jeder Rolle melden, eine kleine Erweiterung des Plans.</p>
+<div class="card"><div class="head"><span class="title">Modus und Rollen</span><span class="mode">TTT2</span></div><div id="b"></div></div>
+
+<h2>C · Ruhig mit Farbpunkten</h2>
+<p class="n">Die Namen stehen in heller Schrift mit einem farbigen Punkt davor. Das ist weniger bunt, passt besser zur übrigen Seite und hat Platz für mehr Rollen.</p>
+<div class="card"><div class="head"><span class="title">Modus und Rollen</span><span class="mode">TTT2</span></div><div id="c"></div></div>
+
+<script>
+var R=[["Innocent",[80,173,59],"i"],["Traitor",[209,43,39],"t"],["Detective",[31,77,191],"i"],["Jester",[245,48,155],"n"],["Serienkiller",[70,90,110],"n"],["Hexer",[120,60,200],"t"],["Sanitäter",[46,204,113],"i"],["Pirat",[150,95,40],"n"],["Vampir",[120,20,40],"t"],["Wächter",[230,180,30],"i"],["Infizierter",[110,140,40],"n"],["Spion",[100,100,100],"i"],["Medium",[190,140,230],"i"],["Dieb",[60,60,60],"n"]];
+function lum(c){c=c.map(function(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*c[0]+.7152*c[1]+.0722*c[2]}
+function fg(c){var L=lum(c);return (1.05)/(L+.05)>(L+.05)/.05?"#fff":"#000"}
+function pill(r){return '<span class="p" style="background:rgb('+r[1]+');color:'+fg(r[1])+'">'+r[0]+'</span>'}
+var a="";R.slice(0,11).forEach(function(r){a+=pill(r)});a+='<span class="p more" title="Medium, Dieb, Spion">+3</span>';document.getElementById("a").innerHTML=a;
+var G=[["Unschuldige","i"],["Verräter","t"],["Neutrale","n"]],b="";G.forEach(function(g){b+='<div class="grp"><b>'+g[0]+'</b><div class="pills">';R.filter(function(r){return r[2]==g[1]}).forEach(function(r){b+=pill(r)});b+='</div></div>'});document.getElementById("b").innerHTML=b;
+var c="";R.forEach(function(r){c+='<span class="dot"><i style="background:rgb('+r[1]+')"></i>'+r[0]+'</span>'});document.getElementById("c").innerHTML=c;
+</script>
+</body></html>

@@ -15,7 +15,7 @@ Wer joint, weiß oft nicht, welche TTT2-Rollen gerade an sind. Ein Jester oder S
 
 - **R1 Server-Addon:**
   - `loadingscreen_report` meldet mit der bestehenden Meldung die aktuell **aktivierten** Rollen.
-  - Je Rolle gehen Name (interner Name, z. B. `jester`), Anzeigename de und en (soweit serverseitig ermittelbar) und Farbe (RGB der TTT2-Rollenfarbe) mit.
+  - Je Rolle gehen Name (interner Name, z. B. `jester`), Anzeigename de und en (soweit serverseitig ermittelbar) , Farbe (RGB der TTT2-Rollenfarbe) und Team (`defaultTeam`, als Text, etwa `innocents`, `traitors`, `jesters`) mit.
   - Deaktivierte Rollen fehlen.
   - Ist `ttt_newroles_enabled` aus, gehen nur die Grundrollen mit (Innocent, Traitor, Detective).
   - Die Meldung geht nur bei einer Änderung oder höchstens alle paar Minuten mit, nicht bei jeder Meldung neu.
@@ -26,11 +26,11 @@ Wer joint, weiß oft nicht, welche TTT2-Rollen gerade an sind. Ein Jester oder S
   - Ein Lesepfad liefert Modus und Rollen. Neuer Endpunkt oder Erweiterung von `/v1/online` entscheidet der Plan.
   - Grenzen des Free-Tier: 50 Abfragen je Aufruf, 100 gebundene Werte je Anweisung, 10 ms CPU.
 - **R3 Seite:**
-  - Neue Kachel in der rechten Spalte mit dem Modus als Pille („TTT2“) und darunter den Rollen als farbige Pillen.
+  - Neue Kachel in der rechten Spalte mit Überschrift und Modus-Pille („TTT2“) im Kopf. Darunter stehen die Rollen nach Team gruppiert (Variante B aus `mockups/rollen.html`, Leon 2026-12-12): eine Zeile „Unschuldige“ (Team innocents), eine Zeile „Verräter“ (traitors), eine Zeile „Andere“ (jedes andere Team). Links steht der Gruppenname, rechts die farbigen Pillen. Leere Gruppen fallen weg.
   - Die TTT2-Pille verschwindet aus der Serverkachel.
-  - Reihenfolge: Grundrollen zuerst, dann alphabetisch.
+  - Reihenfolge: in jeder Gruppe die Grundrolle zuerst (Innocent, Detective bzw. Traitor), dann alphabetisch nach Anzeigename.
   - Die Schrift auf jeder Pille ist lesbar, je nach Helligkeit der Rollenfarbe hell oder dunkel (Kontrast nach WCAG mindestens 4,5:1).
-  - Bei mehr Rollen als Platz: so viele, wie in zwei Zeilen passen, dazu „+x“ mit den übrigen Namen im Tooltip.
+  - Bei mehr Rollen als Platz: je Gruppe höchstens zwei Zeilen, dazu „+x“ mit den übrigen Namen im Tooltip.
   - Ohne Daten (Dienst nicht erreichbar, alter Melder) fällt die Kachel weg und die rechte Spalte rückt ohne Lücke zusammen (wie in Spec 002).
   - Anzeigename nach Sprache der Seite. Fehlt er, wird der interne Name lesbar gemacht (`serialkiller` → „Serialkiller“).
 - **R4 Sicherheit:** Namen und Farben kommen vom eigenen Server, werden aber wie fremde Daten behandelt. Auf der Seite gilt: nur `textContent`, Farben nur als geprüfte Zahlen.
