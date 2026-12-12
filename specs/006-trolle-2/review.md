@@ -13,3 +13,7 @@ Stand der Prüfung `97e52d0`. Alle Tests in `site/test/trolle2.test.js`.
 | 7 | gering | en: „Quite sure?“ ist keine Übersetzung von „Ganz sicher?“. | „Absolutely sure?“ | „Review 7 …“ |
 
 Nicht umgesetzt: Zu 6 zieht der Regler-Troll seine Anzeige nicht nach. Die sechs Regler bilden den Wert unterschiedlich ab (Binär, Umkehr, Wurf), ein gemeinsamer Nachzug in `renderMusic` würde die Bedienung stören. Die Lautstärke selbst stimmt, nur die Reglerstellung folgt dem Sprung nicht.
+
+## Gegenprobe (Orchestrator, 2026-12-12)
+
+Ruecknahme von core.js, app.js und lang.js auf a832e55^ in einer Wegwerfkopie: 7 von 224 Tests rot. Mit Korrektur 224 gruen.
