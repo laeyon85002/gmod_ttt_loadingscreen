@@ -325,3 +325,23 @@ test("shortFileName shortens long paths from the left", function () {
   assert.ok(/beton_01\.vtf$/.test(s));
   assert.strictEqual(Core.shortFileName(null, 10), "");
 });
+
+test("backgroundFrame: a plain path keeps the old look", function () {
+  var f = Core.backgroundFrame("img/bg/a.jpg");
+  assert.deepStrictEqual(f, { src: "img/bg/a.jpg", position: "50% 50%", origin: "50% 50%", transform: "none" });
+});
+
+test("backgroundFrame: x and zoom set position, origin and scale", function () {
+  var f = Core.backgroundFrame({ src: "img/bg/a.jpg", x: 90, zoom: 1.25 });
+  assert.strictEqual(f.src, "img/bg/a.jpg");
+  assert.strictEqual(f.position, "90% 50%");
+  assert.strictEqual(f.origin, "90% 50%");
+  assert.strictEqual(f.transform, "scale(1.25)");
+});
+
+test("backgroundFrame: missing x or zoom fall back to centre and no zoom, zoom below 1 is ignored", function () {
+  assert.strictEqual(Core.backgroundFrame({ src: "a.jpg", zoom: 1.2 }).position, "50% 50%");
+  assert.strictEqual(Core.backgroundFrame({ src: "a.jpg", x: 10 }).transform, "none");
+  assert.strictEqual(Core.backgroundFrame({ src: "a.jpg", x: 10, zoom: 0.5 }).transform, "none");
+  assert.strictEqual(Core.backgroundFrame({ src: "a.jpg", x: "bad" }).position, "50% 50%");
+});

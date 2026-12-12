@@ -162,6 +162,16 @@ var Core = (function () {
     return n > 0 ? (i + 1) % n : 0;
   }
 
+  // One entry of CONFIG.backgrounds: a path, or { src, x, zoom }. x is the horizontal position in percent
+  // (0 = left edge of the picture, 100 = right edge), zoom enlarges the picture around that point (1 or more).
+  function backgroundFrame(entry) {
+    var obj = typeof entry === "object" && entry !== null;
+    var x = obj && typeof entry.x === "number" && isFinite(entry.x) ? entry.x : 50;
+    var zoom = obj && typeof entry.zoom === "number" && entry.zoom > 1 ? entry.zoom : 1;
+    var pos = x + "% 50%";
+    return { src: obj ? entry.src : entry, position: pos, origin: pos, transform: zoom > 1 ? "scale(" + zoom + ")" : "none" };
+  }
+
   function pickStart(n, rnd) {
     if (n <= 0) return 0;
     return Math.min(Math.floor(rnd() * n), n - 1);
@@ -519,6 +529,7 @@ var Core = (function () {
     sparkPath: sparkPath,
     nextIndex: nextIndex,
     pickStart: pickStart,
+    backgroundFrame: backgroundFrame,
     initials: initials,
     colorFor: colorFor,
     parseQuery: parseQuery,

@@ -75,16 +75,33 @@ var CONFIG = {
     weapon_ttt_phammer: { de: "Poltergeist", en: "Poltergeist" }
   },
   gamemodeNames: { terrortown: "TTT2" },
-  // Sources: img/bg/SOURCES.md. The first entry is also the CSS start image (style.css .bg-a).
+  // Sources: img/bg/SOURCES.md. Entry: a path, or { src, x, zoom } to keep the motif left of the tile column on the right:
+  // x = horizontal position in percent (0 left edge, 100 right edge), zoom = enlargement 1 to 1.35 around that point.
+  // The first entry is also the CSS start image (style.css .bg-a, same x and zoom).
   backgrounds: [
-    "img/bg/gmod-collection.jpg", "img/bg/gmod-common.jpg", "img/bg/gmod-conclusion.jpg",
-    "img/bg/gmod-forest.jpg", "img/bg/gmod-hope.jpg", "img/bg/gmod-lightning.jpg",
-    "img/bg/gmod-nicebacks.jpg", "img/bg/gmod-singleback.jpg", "img/bg/manypoliceofficers.jpg",
-    "img/bg/operatorghettoblaster.jpg", "img/bg/wallpapercave-05.jpg", "img/bg/wallpapercave-11.jpg",
-    "img/bg/wallpapercave-13.jpg", "img/bg/wallpapercave-14.jpg", "img/bg/wallpapercave-18.jpg",
-    "img/bg/wallpapercave-22.jpg", "img/bg/wallpapercave-23.jpg", "img/bg/wallpapercave-25.jpg",
-    "img/bg/wallpapercave-27.jpg", "img/bg/wallpapercave-28.jpg", "img/bg/wallpapercave-29.jpg",
-    "img/bg/wallpapercave-33.jpg", "img/bg/wallpapercave-39.jpg"
+    { src: "img/bg/gmod-collection.jpg", x: 100, zoom: 1.35 },
+    { src: "img/bg/gmod-common.jpg", x: 65 },
+    { src: "img/bg/gmod-conclusion.jpg", x: 25 },
+    "img/bg/gmod-forest.jpg",
+    "img/bg/gmod-hope.jpg",
+    { src: "img/bg/gmod-lightning.jpg", x: 95, zoom: 1.2 },
+    { src: "img/bg/gmod-nicebacks.jpg", x: 95, zoom: 1.1 },
+    "img/bg/gmod-singleback.jpg",
+    "img/bg/manypoliceofficers.jpg",
+    { src: "img/bg/operatorghettoblaster.jpg", x: 95, zoom: 1.1 },
+    { src: "img/bg/wallpapercave-05.jpg", x: 100, zoom: 1.35 },
+    { src: "img/bg/wallpapercave-11.jpg", x: 95, zoom: 1.1 },
+    { src: "img/bg/wallpapercave-13.jpg", x: 100, zoom: 1.35 },
+    { src: "img/bg/wallpapercave-14.jpg", x: 100, zoom: 1.35 },
+    { src: "img/bg/wallpapercave-18.jpg", x: 100, zoom: 1.35 },
+    { src: "img/bg/wallpapercave-22.jpg", x: 100, zoom: 1.2 },
+    { src: "img/bg/wallpapercave-23.jpg", x: 100, zoom: 1.35 },
+    { src: "img/bg/wallpapercave-25.jpg", x: 95, zoom: 1.1 },
+    { src: "img/bg/wallpapercave-27.jpg", x: 100, zoom: 1.35 },
+    { src: "img/bg/wallpapercave-28.jpg", x: 100, zoom: 1.2 },
+    { src: "img/bg/wallpapercave-29.jpg", x: 100, zoom: 1.35 },
+    { src: "img/bg/wallpapercave-33.jpg", x: 100, zoom: 1.2 },
+    { src: "img/bg/wallpapercave-39.jpg", x: 95, zoom: 1.1 }
   ],
   logo: "img/logo.jpg",
   backgroundMs: 8000,

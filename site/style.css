@@ -10,7 +10,7 @@ body { font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #eef; backgr
 /* Background: two stacked layers cross-fade, the first image is set here so there is no black moment. */
 .bgl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: #070912; background-size: cover; background-position: center; opacity: 0; transition: opacity 1.5s; }
 .bgl.on { opacity: 1; }
-.bg-a { background-image: url("img/bg/gmod-collection.jpg"); }
+.bg-a { background-image: url("img/bg/gmod-collection.jpg"); background-position: 100% 50%; transform-origin: 100% 50%; transform: scale(1.35); }
 .shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%;
   background:
     linear-gradient(90deg, rgba(7, 9, 18, .2) 0%, rgba(7, 9, 18, .55) 55%, rgba(7, 9, 18, .95) 72%),

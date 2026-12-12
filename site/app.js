@@ -391,7 +391,11 @@
       img.onload = function () {
         var back = layers[1 - front];
         var old = layers[front];
-        back.style.backgroundImage = 'url("' + list[next] + '")';
+        var frame = Core.backgroundFrame(list[next]);
+        back.style.backgroundImage = 'url("' + frame.src + '")';
+        back.style.backgroundPosition = frame.position;
+        back.style.transformOrigin = frame.origin;
+        back.style.transform = frame.transform;
         old.style.zIndex = "1";
         back.style.zIndex = "2";
         setOn(back, true);
@@ -405,9 +409,15 @@
       img.onerror = function () {
         busy = false;
       };
-      img.src = list[next];
+      img.src = Core.backgroundFrame(list[next]).src;
     }
 
+    // ?demo=1&bg=<index> holds one picture (for the preview pictures).
+    var held = demo && /^\d+$/.test(query.bg || "") ? parseInt(query.bg, 10) : -1;
+    if (held >= 0 && held < list.length) {
+      crossTo(held);
+      return;
+    }
     var start = Core.pickStart(list.length, Math.random);
     if (start !== 0) crossTo(start);
     setInterval(function () {

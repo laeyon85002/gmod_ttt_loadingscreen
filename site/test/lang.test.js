@@ -3,6 +3,7 @@ var test = require("node:test");
 var assert = require("node:assert");
 var LANG = require("../lang.js");
 var CONFIG = require("../config.js");
+var Core = require("../core.js");
 
 test("de and en have the same keys", function () {
   assert.deepStrictEqual(Object.keys(LANG.de).sort(), Object.keys(LANG.en).sort());
@@ -71,5 +72,26 @@ test("config has what the page needs", function () {
   assert.ok(!/\/$/.test(CONFIG.serviceUrl));
   assert.ok(CONFIG.slogan.length > 10);
   assert.ok(CONFIG.backgrounds.length >= 2);
-  CONFIG.backgrounds.forEach(function (b) { assert.ok(/^img\/bg\/[\w.-]+\.jpg$/.test(b)); });
+  CONFIG.backgrounds.forEach(function (b) { assert.ok(/^img\/bg\/[\w.-]+\.jpg$/.test(Core.backgroundFrame(b).src)); });
+});
+
+test("every background has a valid frame: x 0..100, zoom 1..1.35", function () {
+  CONFIG.backgrounds.forEach(function (b) {
+    if (typeof b === "string") return;
+    if (b.x !== undefined) assert.ok(b.x >= 0 && b.x <= 100, b.src);
+    if (b.zoom !== undefined) assert.ok(b.zoom >= 1 && b.zoom <= 1.35, b.src);
+  });
+});
+
+test("the CSS start image .bg-a matches the first background entry", function () {
+  var css = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "style.css"), "utf8");
+  var rule = /\.bg-a \{([^}]*)\}/.exec(css)[1];
+  var f = Core.backgroundFrame(CONFIG.backgrounds[0]);
+  assert.ok(rule.indexOf('url("' + f.src + '")') >= 0);
+  var pos = /background-position: ([^;]+);/.exec(rule);
+  assert.strictEqual(pos ? pos[1] : "50% 50%", f.position);
+  var origin = /transform-origin: ([^;]+);/.exec(rule);
+  assert.strictEqual(origin ? origin[1] : "50% 50%", f.origin);
+  var tr = /transform: ([^;]+);/.exec(rule);
+  assert.strictEqual(tr ? tr[1] : "none", f.transform);
 });
