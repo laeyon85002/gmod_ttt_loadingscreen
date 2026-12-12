@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createLogic } from "./lua.js";
+import { createLogic, utf8 } from "./lua.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "lua");
 
@@ -84,6 +84,73 @@ const FAKE_GMOD = String.raw`
   function bodies()
     local out = {}
     for i, req in ipairs(_http) do out[i] = req.body end
+    return out
+  end
+
+  -- Spec 005: TTT2 roles. Nothing of it exists until setupRoles() runs (the other tests have no TTT2).
+  _cv, _cvcb, _find = {}, {}, {}
+  function file.Find(pattern) return _find[pattern] or {}, {} end
+  function GetConVar(name)
+    if _cv[name] == nil then return nil end
+    return { GetBool = function() return _cv[name] == true end }
+  end
+  cvars = { AddChangeCallback = function(name, fn, id)
+    _cvcb[name] = _cvcb[name] or {}
+    _cvcb[name][#_cvcb[name] + 1] = fn
+  end }
+  -- Changes a ConVar like the F1 menu does: the value first, then the callbacks.
+  function setCv(name, value)
+    local old = _cv[name]
+    _cv[name] = value
+    for _, fn in ipairs(_cvcb[name] or {}) do fn(name, old and "1" or "0", value and "1" or "0") end
+  end
+  -- o: team, base (name of the base role), notSelectable, fail (IsSelectable throws), color
+  function mkRole(name, index, o)
+    o = o or {}
+    local role = { name = name, index = index, defaultTeam = o.team, notSelectable = o.notSelectable, color = o.color or { r = 10, g = 20, b = 30, a = 255 } }
+    if o.base then role.baserole = o.base end
+    function role.IsSelectable(self, avoidHook)
+      if o.fail then error("IsSelectable failed") end
+      if name == "innocent" or name == "traitor" then return true end
+      if name ~= "detective" and not GetConVar("ttt_newroles_enabled"):GetBool() then return false end
+      if self.notSelectable then return false end
+      return GetConVar("ttt_" .. name .. "_enabled"):GetBool()
+    end
+    return role
+  end
+  -- A TTT2 with the built-in roles, jester, vampire, hitman (sub role of traitor) and sidekick
+  -- (never selectable). extra: more roles by name, mutate: a function that gets the list.
+  function setupRoles(extra, mutate)
+    TTT2 = true
+    GAMEMODE = { Name = "TTT2" }
+    _cv["ttt_newroles_enabled"] = true
+    local list = {
+      mkRole("none", 0, { team = "nones", notSelectable = true }),
+      mkRole("innocent", 1, { team = "innocents", color = { r = 80, g = 173, b = 59, a = 255 } }),
+      mkRole("traitor", 2, { team = "traitors", color = { r = 209, g = 43, b = 39, a = 255 } }),
+      mkRole("detective", 3, { team = "innocents", color = { r = 31, g = 77, b = 191, a = 255 } }),
+      mkRole("jester", 4, { team = "jesters" }),
+      mkRole("hitman", 5, { team = "traitors", base = 2 }),
+      mkRole("sidekick", 6, { team = "nones", notSelectable = true }),
+      mkRole("vampire", 7, { team = "vampires" }),
+    }
+    for i, name in ipairs(extra or {}) do list[#list + 1] = mkRole(name, 100 + i, { team = "extras" }) end
+    if mutate then mutate(list) end
+    roles = {
+      GetList = function() return list end,
+      GetByIndex = function(i)
+        for _, r in ipairs(list) do if r.index == i then return r end end
+        return list[1]
+      end,
+    }
+    for _, r in ipairs(list) do
+      if r.name ~= "innocent" and r.name ~= "traitor" and r.name ~= "none" and not r.notSelectable then _cv["ttt_" .. r.name .. "_enabled"] = true end
+    end
+  end
+  function mapStart() for _, s in ipairs(_simple) do if s.delay == 20 then s.fn() end end end
+  function rolesHttp()
+    local out = {}
+    for _, r in ipairs(_http) do if string.find(r.body, '"roles"', 1, true) then out[#out + 1] = r end end
     return out
   end
 `;
@@ -356,4 +423,309 @@ gt("shutdown saves minutes and extras, nothing else is sent", async ({ L }) => {
   const saved = JSON.parse(r[2]);
   assert.equal(saved.stats[0].deathsDrown, 1);
   assert.deepEqual(saved.maps, [{ map: "ttt_test", minutes: 2, tries: 0 }]);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Roles (Spec 005, A3 and the findings D1 to D3 of the delta review)
+
+/** The bodies of the roles reports so far, parsed. */
+const rolesBodies = async (L) =>
+  (await L.run(`local out = {} for i, r in ipairs(rolesHttp()) do out[i] = r.body end return out`)).map((b) => JSON.parse(b));
+const roleNames = (body) => body.roles.list.map((r) => r.name);
+const LANG_FILES = String.raw`
+  _find["terrortown/lang/de/*.lua"] = { "jester.lua" }
+  _files["terrortown/lang/de/jester.lua"] = 'local L = LANG.CreateLanguage("de")\nL[JESTER.name] = "Narr"\nL["target_" .. JESTER.name] = "Narr als Ziel"'
+  _find["terrortown/lang/en/*.lua"] = { "jester.lua" }
+  _files["terrortown/lang/en/jester.lua"] = 'L[JESTER.name] = "Jester"'
+  _files["terrortown/lang/de.lua"] = 'L.traitor = "Verräter"\nL.innocent = "Unschuldiger"\nL.detective = "Detektiv"'
+  _files["terrortown/lang/en.lua"] = 'L.traitor = "Traitor"\nL.innocent = "Innocent"'
+`;
+
+gt("roles: a map start sends one report after 20 s with team, color and names, nothing else", async ({ L }) => {
+  await L.run(`${LANG_FILES}
+    setupRoles()
+    startAddon()
+    assert(#rolesHttp() == 0, "nothing before the 20 s")
+    mapStart()
+  `);
+  const bodies = await rolesBodies(L);
+  assert.equal(bodies.length, 1);
+  assert.deepEqual(Object.keys(bodies[0]), ["roles"]);
+  assert.equal(bodies[0].roles.mode, "TTT2");
+  assert.deepEqual(roleNames(bodies[0]), ["innocent", "detective", "traitor", "hitman", "jester", "vampire"]);
+  const byName = Object.fromEntries(bodies[0].roles.list.map((r) => [r.name, r]));
+  assert.deepEqual(byName.innocent, { name: "innocent", team: "innocents", de: "Unschuldiger", en: "Innocent", color: [80, 173, 59] });
+  assert.equal(utf8(byName.traitor.de), "Verräter");
+  assert.equal(byName.detective.team, "innocents");
+  assert.equal(byName.hitman.team, "traitors");
+  assert.deepEqual(byName.jester, { name: "jester", team: "jesters", de: "Narr", en: "Jester", color: [10, 20, 30] });
+  assert.deepEqual(byName.vampire, { name: "vampire", team: "vampires", color: [10, 20, 30] }, "no language file: no names");
+  const req = await L.run(`return { _http[1].url, _http[1].headers["Authorization"], _http[1].method }`);
+  assert.deepEqual(req, ["https://service.example/v1/ingest", "Bearer secret", "POST"]);
+});
+
+gt("roles: a second check without a change sends nothing, also after a tick and a new round", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    tick()
+    callHook("TTTPrepareRound")
+    tick()
+  `);
+  assert.equal((await rolesBodies(L)).length, 1);
+});
+
+gt("roles: a changed ConVar with players on the server sends after the 2 s timer, one new report", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    _humans = { mkPlayer(pid(1)) }
+    setCv("ttt_jester_enabled", false)
+    setCv("ttt_vampire_enabled", false)
+  `);
+  assert.equal((await rolesBodies(L)).length, 1, "the timer has not run yet");
+  assert.equal(await L.run(`return _timers["loadingscreen_report_roles_change"].delay`), 2);
+  await L.run(`_timers["loadingscreen_report_roles_change"].fn()`);
+  const bodies = await rolesBodies(L);
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(roleNames(bodies[1]), ["innocent", "detective", "traitor", "hitman"]);
+});
+
+gt("roles: a changed ConVar on a server without players sends at once and starts no timer", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    setCv("ttt_jester_enabled", false)
+  `);
+  const bodies = await rolesBodies(L);
+  assert.equal(bodies.length, 2);
+  assert.ok(!roleNames(bodies[1]).includes("jester"));
+  assert.equal(await L.run(`return _timers["loadingscreen_report_roles_change"] == nil`), true);
+});
+
+gt("roles: callbacks hang on ttt_newroles_enabled and every existing _enabled ConVar, registered at init", async ({ L }) => {
+  assert.deepEqual(
+    await L.run(`
+      setupRoles()
+      assert(next(_cvcb) == nil, "nothing is registered before the init")
+      startAddon()
+      local names = {}
+      for name in pairs(_cvcb) do names[#names + 1] = name end
+      table.sort(names)
+      return names
+    `),
+    ["ttt_detective_enabled", "ttt_hitman_enabled", "ttt_jester_enabled", "ttt_newroles_enabled", "ttt_vampire_enabled"]
+  );
+});
+
+gt("roles: ttt_newroles_enabled off leaves innocent, traitor and detective", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    setCv("ttt_newroles_enabled", false)
+  `);
+  const bodies = await rolesBodies(L);
+  assert.deepEqual(roleNames(bodies[1]), ["innocent", "detective", "traitor"]);
+});
+
+gt("roles: the last human leaving sends at once, even while he is still in player.GetHumans() (D1)", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    local p = mkPlayer(pid(1))
+    _humans = { p }
+    _cv["ttt_jester_enabled"] = false -- changed while a timer still ran; the timer never fires in hibernation
+    callHook("PlayerDisconnected", p) -- GMod calls the hook while p is still in the list
+  `);
+  const bodies = await rolesBodies(L);
+  assert.equal(bodies.length, 2);
+  assert.ok(!roleNames(bodies[1]).includes("jester"));
+});
+
+gt("roles: a player leaving while others stay does not check", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    local p, q = mkPlayer(pid(1)), mkPlayer(pid(2))
+    _humans = { p, q }
+    _cv["ttt_jester_enabled"] = false
+    callHook("PlayerDisconnected", p)
+  `);
+  assert.equal((await rolesBodies(L)).length, 1);
+});
+
+gt("roles: a new round checks and sends a changed list", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    _cv["ttt_vampire_enabled"] = false
+    callHook("TTTPrepareRound")
+  `);
+  const bodies = await rolesBodies(L);
+  assert.equal(bodies.length, 2);
+  assert.ok(!roleNames(bodies[1]).includes("vampire"));
+});
+
+gt("roles: only one report in flight; the changes meanwhile make one more report with the newest state", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart() -- report 1, no answer yet
+    setCv("ttt_jester_enabled", false)
+    setCv("ttt_vampire_enabled", false)
+    tick()
+  `);
+  assert.equal((await rolesBodies(L)).length, 1, "no second HTTP while the first is open");
+  await L.run(`rolesHttp()[1].success(204)`);
+  let bodies = await rolesBodies(L);
+  assert.equal(bodies.length, 2, "exactly one more after the answer");
+  assert.deepEqual(roleNames(bodies[1]), ["innocent", "detective", "traitor", "hitman"]);
+  await L.run(`rolesHttp()[2].success(204)`);
+  assert.equal((await rolesBodies(L)).length, 2, "nothing is left to send");
+});
+
+gt("roles: 400 is not sent again with the same list, a changed list is sent", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(400)
+    tick()
+    mapStart()
+    callHook("TTTPrepareRound")
+  `);
+  assert.equal((await rolesBodies(L)).length, 1);
+  assert.ok((await L.run(`return _log`)).some((l) => /roles report rejected \(400\)/.test(l)));
+  await L.run(`setCv("ttt_jester_enabled", false)`);
+  assert.equal((await rolesBodies(L)).length, 2);
+});
+
+gt("roles: 503 and a failed request mean exactly one HTTP until the next tick (D2)", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(503)
+  `);
+  assert.equal((await rolesBodies(L)).length, 1, "no send loop after an outage");
+  await L.run(`tick()`);
+  assert.equal((await rolesBodies(L)).length, 2, "the next tick sends again");
+  await L.run(`rolesHttp()[2].failed()`);
+  assert.equal((await rolesBodies(L)).length, 2);
+  await L.run(`tick()`);
+  assert.equal((await rolesBodies(L)).length, 3);
+  assert.ok((await L.run(`return _log`)).some((l) => /roles report failed \(503\)/.test(l)));
+});
+
+gt("roles: a check during the flight repeats once after a 503, the second 503 ends it (D2)", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    tick() -- recheck is noted
+    rolesHttp()[1].success(503)
+  `);
+  assert.equal((await rolesBodies(L)).length, 2, "the noted check ran once");
+  await L.run(`rolesHttp()[2].success(503)`);
+  assert.equal((await rolesBodies(L)).length, 2, "a 503 without a noted check ends it");
+});
+
+gt("roles: without TTT2 or without roles.GetList nothing is sent and nothing fails", async ({ L }) => {
+  await L.run(`
+    startAddon() -- no TTT2 at all
+    mapStart()
+    tick()
+    callHook("TTTPrepareRound")
+    callHook("PlayerDisconnected", mkPlayer(pid(1)))
+  `);
+  assert.equal((await rolesBodies(L)).length, 0);
+  await L.run(`
+    TTT2 = true
+    roles = {}
+    mapStart()
+    tick()
+    callHook("TTTPrepareRound")
+  `);
+  assert.equal((await rolesBodies(L)).length, 0);
+});
+
+gt("roles: a role whose IsSelectable throws counts as off, the others go along", async ({ L }) => {
+  await L.run(`
+    setupRoles(nil, function(list) list[#list + 1] = mkRole("clown", 50, { team = "clowns", fail = true }) end)
+    startAddon()
+    mapStart()
+  `);
+  const bodies = await rolesBodies(L);
+  assert.equal(bodies.length, 1);
+  assert.deepEqual(roleNames(bodies[0]), ["innocent", "detective", "traitor", "hitman", "jester", "vampire"]);
+});
+
+gt("roles: a sub role of a switched-off base role is not reported (hitman needs only traitor)", async ({ L }) => {
+  await L.run(`
+    setupRoles(nil, function(list)
+      list[#list + 1] = mkRole("sheriff", 60, { team = "innocents", base = 3 })
+    end)
+    startAddon()
+    _cv["ttt_detective_enabled"] = false
+    mapStart()
+  `);
+  const names = roleNames((await rolesBodies(L))[0]);
+  assert.ok(!names.includes("detective") && !names.includes("sheriff"));
+  assert.ok(names.includes("hitman"));
+});
+
+gt("roles: without a config the hooks do nothing and nothing fails (D3)", async ({ L }) => {
+  const r = await L.run(`
+    _files["loadingscreen/config.json"] = nil
+    setupRoles()
+    startAddon()
+    local p = mkPlayer(pid(1))
+    _humans = { p }
+    callHook("TTTPrepareRound")
+    callHook("PlayerDisconnected", p)
+    return { #_http, next(_cvcb) == nil }
+  `);
+  assert.deepEqual(r, [0, true]);
+});
+
+gt("roles: an unusable game mode name falls back to TTT2", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    GAMEMODE = { Name = "Bad" .. string.char(1) }
+    startAddon()
+    mapStart()
+  `);
+  assert.equal((await rolesBodies(L))[0].roles.mode, "TTT2");
+});
+
+gt("roles: more than 64 roles are cut with one log line per map start", async ({ L }) => {
+  await L.run(`
+    local extra = {}
+    for i = 1, 62 do extra[i] = string.format("extra%02d", i) end
+    setupRoles(extra)
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    setCv("ttt_extra01_enabled", false)
+    setCv("ttt_extra02_enabled", true)
+  `);
+  const bodies = await rolesBodies(L);
+  assert.equal(bodies[0].roles.list.length, 64);
+  assert.deepEqual(roleNames(bodies[0]).slice(0, 3), ["innocent", "detective", "traitor"]);
+  const logs = (await L.run(`return _log`)).filter((l) => /roles/.test(l) && /not reported/.test(l));
+  assert.equal(logs.length, 1);
 });
