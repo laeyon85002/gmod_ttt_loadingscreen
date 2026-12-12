@@ -29,7 +29,6 @@
   var mapFetchedFor = "";
   var maxPlayers = 0;
   var haveMode = false;
-  var haveSlots = false;
   var layoutTimer = null;
 
   function $(id) {
@@ -201,9 +200,7 @@
 
   function renderFactsLine() {
     show("metaMode", haveMode);
-    show("metaSlots", haveSlots);
-    show("factsSep", haveMode && haveSlots);
-    show("facts", haveMode || haveSlots);
+    show("facts", haveMode);
   }
 
   window.GameDetails = function (servername, serverurl, mapname, maxplayers, steamid, gamemode, volume, language) {
@@ -214,9 +211,7 @@
       if (loaded) fetchMap();
     }
     if (maxplayers) {
-      $("slots").textContent = String(maxplayers);
       maxPlayers = Number(maxplayers) > 0 ? Number(maxplayers) : 0;
-      haveSlots = true;
     }
     if (gamemode) {
       $("mode").textContent = CONFIG.gamemodeNames[gamemode] || String(gamemode);
