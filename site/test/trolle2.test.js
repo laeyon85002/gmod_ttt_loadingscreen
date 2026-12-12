@@ -638,3 +638,13 @@ test("R7: the prank dialog, the ghost of the fleeing pill and the note exist, no
   assert.ok(!/accent-color/.test(cssSrc));
   assert.ok(/\.trollnote \{[^}]*position: absolute/.test(cssSrc), "the note lies over the slogan line, the tile never grows");
 });
+
+test("Leon 2026-12-12: the prank dialog sits left of the server tile, outside the clipping side column", function () {
+  var side = htmlSrc.indexOf('id="side"');
+  var dlg = htmlSrc.indexOf('id="trollDlg"');
+  var script = htmlSrc.indexOf("<script");
+  assert.ok(dlg > side && dlg < script, "dialog markup after the side column");
+  assert.ok(/\n<div class="trolldlg hide" id="trollDlg"/.test(htmlSrc), "top level in body, so the clipping side column cannot cut it");
+  assert.ok(/\.trolldlg \{[^}]*position: fixed/.test(cssSrc));
+  assert.ok(/function placeDialog[\s\S]{0,200}brandCard[\s\S]{0,200}innerWidth - r\.left/.test(appSrc));
+});

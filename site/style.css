@@ -97,8 +97,8 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .soundpill.away { position: fixed; z-index: 40; margin: 0; background: rgba(16, 19, 38, .96); box-shadow: inset 0 0 0 1px rgba(157, 108, 240, .5), 0 6px 24px rgba(0, 0, 0, .55); }
 .soundpill.ghost { visibility: hidden; }
 
-/* Dialog under the tile for the confirmation, the captcha and the mute bar; it overlays, so nothing below moves. */
-.trolldlg { position: absolute; right: 1.4vw; top: 100%; z-index: 30; width: max(250px, 18vw); margin-top: 6px; padding: 1.2vh .9vw; border-radius: 14px; background: #101326; box-shadow: inset 0 0 0 1px rgba(157, 108, 240, .45), 0 10px 34px rgba(0, 0, 0, .65); font-size: max(11px, .75vw); line-height: 1.35; color: #eef; }
+/* Dialog left of the server tile for the confirmation, the captcha and the mute bar; app.js places it (top aligned, gap 1.6vh). */
+.trolldlg { position: fixed; z-index: 30; width: max(250px, 18vw); padding: 1.2vh .9vw; border-radius: 14px; background: #101326; box-shadow: inset 0 0 0 1px rgba(157, 108, 240, .45), 0 10px 34px rgba(0, 0, 0, .65); font-size: max(11px, .75vw); line-height: 1.35; color: #eef; }
 .trolldlg .cnt { margin-bottom: .5vh; font-size: .8em; color: #a9a2c4; }
 .trolldlg .q { font-weight: 600; }
 .trolldlg .msg { margin-bottom: .8vh; color: #ff9db1; }
