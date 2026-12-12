@@ -216,7 +216,7 @@ test("A5: the percent curve starts from any value and still ends at 99", functio
   [30, 60, 90].forEach(function (from) {
     assert.strictEqual(Core.loadingPercent(0, from), from);
     var last = from;
-    for (var ms = 0; ms <= 8000; ms += 50) {
+    for (var ms = 0; ms <= 30000; ms += 50) {
       var p = Core.loadingPercent(ms, from);
       assert.ok(p >= last && p <= 99, from + " at " + ms + ": " + p);
       last = p;
@@ -230,7 +230,7 @@ test("A5: at 99 percent the bar runs backwards once or twice per load, at a rand
   var firstDrop = {};
   for (var seed = 1; seed <= 60; seed++) {
     var bar = Core.createLoadingBar({ rnd: lcg(seed * 99991 + 1), says: 9 });
-    var series = runBar(bar, 60000, 50);
+    var series = runBar(bar, 150000, 50);
     var d = drops(series);
     assert.ok(d === 1 || d === 2, "seed " + seed + ": " + d + " drops");
     counts[d] = true;
@@ -258,10 +258,10 @@ test("A5: at 99 percent the bar runs backwards once or twice per load, at a rand
 
 test("A5: the extremes of the random values: one drop at 1.5 s after 99, two drops later than that", function () {
   var lo = Core.createLoadingBar({ rnd: function () { return 0; }, says: 9 });
-  var sLo = runBar(lo, 30000, 25);
+  var sLo = runBar(lo, 90000, 25);
   assert.strictEqual(drops(sLo), 1);
   var hi = Core.createLoadingBar({ rnd: function () { return 0.999; }, says: 9 });
-  var sHi = runBar(hi, 60000, 25);
+  var sHi = runBar(hi, 150000, 25);
   assert.strictEqual(drops(sHi), 2);
   var at = function (series) {
     var i99 = series.findIndex(function (s) { return s.p === 99; });
@@ -275,19 +275,19 @@ test("A5: the extremes of the random values: one drop at 1.5 s after 99, two dro
 test("A5: idle() says when the bar moves again, reset() starts over from 0 and the clock never runs back", function () {
   var bar = Core.createLoadingBar({ rnd: function () { return 0; }, says: 9 });
   assert.strictEqual(bar.idle(), 0, "moving");
-  assert.strictEqual(bar.tick(10000), 99);
+  assert.strictEqual(bar.tick(30000), 99);
   var wait = bar.idle();
   assert.ok(wait > 0 && wait <= 5000, "waiting " + wait);
-  assert.strictEqual(bar.tick(10000 + wait - 1), 99);
-  assert.ok(bar.tick(10000 + wait + 10) <= 99);
+  assert.strictEqual(bar.tick(30000 + wait - 1), 99);
+  assert.ok(bar.tick(30000 + wait + 10) <= 99);
   assert.strictEqual(bar.idle(), 0, "moving backwards");
-  bar.tick(30000);
+  bar.tick(60000);
   bar.reset();
   assert.strictEqual(bar.percent(), 0);
   assert.strictEqual(bar.say(), -1);
-  assert.strictEqual(bar.tick(30000), 0, "the new run starts at the last clock value");
-  assert.ok(bar.tick(30500) > 0, "loads anew");
-  var p = bar.tick(32000);
+  assert.strictEqual(bar.tick(60000), 0, "the new run starts at the last clock value");
+  assert.ok(bar.tick(60500) > 0, "loads anew");
+  var p = bar.tick(62000);
   assert.strictEqual(bar.tick(1000), p, "an older clock value changes nothing");
 });
 
@@ -302,22 +302,22 @@ test("A2 (found in the browser): every hint fits on one line of the slogan row, 
 test("A5 (found in the browser): a reset while the bar waits at 99 percent starts at 0 on the next tick, not at 99 after the gap", function () {
   // The page does not tick while the bar waits (a timer wakes it), so the first tick after the reset comes much later.
   var bar = Core.createLoadingBar({ rnd: function () { return 0; }, says: 9 });
-  assert.strictEqual(bar.tick(10000), 99);
+  assert.strictEqual(bar.tick(30000), 99);
   bar.reset();
   assert.strictEqual(bar.percent(), 0);
-  assert.strictEqual(bar.tick(14000), 0, "the first tick after a 4 s gap");
-  var p = bar.tick(14500);
+  assert.strictEqual(bar.tick(34000), 0, "the first tick after a 4 s gap");
+  var p = bar.tick(41000);
   assert.ok(p > 20 && p < 80, "loads anew from there: " + p);
-  assert.strictEqual(bar.tick(30000), 99);
+  assert.strictEqual(bar.tick(70000), 99);
   var r = makePlayer({});
   r.player.start();
   var troll = Core.createButtonTroll("laden", { player: r.player, timers: r.timers, rnd: lcg(2), t: LANG.de });
   troll.click();
-  assert.strictEqual(troll.tick(3000), 99);
+  assert.strictEqual(troll.tick(30000), 99);
   troll.click();
   r.timers.advance(2000);
   assert.strictEqual(troll.view().bar, 0);
-  assert.strictEqual(troll.tick(9000), 0, "no jump to 99 after the pause");
+  assert.strictEqual(troll.tick(40000), 0, "no jump to 99 after the pause");
 });
 
 test("A5: through the prank the bar shows a saying while it runs backwards, the music keeps playing", function () {
@@ -331,7 +331,7 @@ test("A5: through the prank the bar shows a saying while it runs backwards, the 
   var said = {};
   var minAfter99 = 99;
   var reached = false;
-  for (var ms = 0; ms <= 30000; ms += 50) {
+  for (var ms = 0; ms <= 120000; ms += 50) {
     var p = troll.tick(ms);
     var v = troll.view();
     assert.strictEqual(v.bar, p);
@@ -365,7 +365,7 @@ test("A5: a second click opens the second field: first the impatient sentence, t
   assert.strictEqual(troll.view().second, "");
   troll.click();
   assert.strictEqual(troll.view().second, "", "the first click opens only the bar");
-  assert.strictEqual(troll.tick(10000), 99);
+  assert.strictEqual(troll.tick(30000), 99);
   var pending = r.timers.pending();
   var v = troll.click();
   assert.strictEqual(v.second, "Sei nicht so ungeduldig.");
@@ -379,8 +379,8 @@ test("A5: a second click opens the second field: first the impatient sentence, t
   v = troll.view();
   assert.strictEqual(v.second, "Aus diesem Grund haben wir den Ladefortschritt zurückgesetzt.");
   assert.strictEqual(v.bar, 0, "the bar is at 0");
-  assert.ok(troll.tick(10010) < 10, "it starts to load again");
-  assert.ok(troll.tick(12000) > 50);
+  assert.ok(troll.tick(30010) < 10, "it starts to load again");
+  assert.ok(troll.tick(50010) > 50);
 });
 
 test("A5: further clicks repeat it with changing pairs, 4 or more in both languages, the first pair is Leon's wording", function () {
@@ -454,19 +454,19 @@ test("A6: seven slider pranks, the reverse one is gone and becomes the normal ca
   assert.strictEqual(LANG.en.troll_reverse, undefined);
 });
 
-test("A6 left louder: 200 percent at the far left, minGain at the far right, the effective volume never above 1", function () {
+test("A6 left louder: 200 percent at the far left, 100 percent at the far right (spec 007, addendum R7), the effective volume never above 1", function () {
   assert.strictEqual(Core.leftLouderGain(0, FLOOR), 2);
-  assert.strictEqual(Core.leftLouderGain(1, FLOOR), FLOOR);
+  assert.strictEqual(Core.leftLouderGain(1, FLOOR), 1);
   var last = 3;
   for (var pos = 0; pos <= 1.0001; pos += 0.01) {
     var g = Core.leftLouderGain(pos, FLOOR);
     assert.ok(g <= last + 1e-12, "louder to the left: " + pos);
-    assert.ok(g >= FLOOR - 1e-12 && g <= 2 + 1e-12);
+    assert.ok(g >= 1 - 1e-12 && g <= 2 + 1e-12);
     last = g;
     assert.ok(Math.abs(Core.leftLouderPos(g, FLOOR) - Math.min(pos, 1)) < 1e-9, "inverse at " + pos);
   }
   assert.strictEqual(Core.leftLouderGain(-4, FLOOR), 2, "outside the bar: clamped");
-  assert.strictEqual(Core.leftLouderGain(9, FLOOR), FLOOR);
+  assert.strictEqual(Core.leftLouderGain(9, FLOOR), 1);
   assert.strictEqual(Core.leftLouderPos(5, FLOOR), 0);
   assert.strictEqual(Core.leftLouderPos(0, FLOOR), 1);
   assert.strictEqual(Core.percentText(1.8), "180 %");
