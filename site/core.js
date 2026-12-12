@@ -534,6 +534,8 @@ var Core = (function () {
     var current = -1;
     var level = musicVolume(undefined, o.damping);
     var fadeId = null;
+    var ended = false;
+    var failures = 0;
 
     function state() {
       return { on: on, blocked: blocked, title: current >= 0 ? musicTitle(tracks[current]) : "" };
@@ -550,26 +552,33 @@ var Core = (function () {
       }
     }
 
-    function fade(to, done) {
+    // Fades to the music level (up) or to silence; the target is read at every step, so setVolume still counts.
+    function fade(up, done) {
       stopFade();
       var steps = 10;
       var from = audio.volume;
+      function target() {
+        return up ? level : 0;
+      }
       var i = 0;
       function step() {
         i++;
         if (i >= steps) {
           fadeId = null;
-          audio.volume = to;
+          audio.volume = target();
           if (done) done();
         } else {
-          audio.volume = clamp01(from + (to - from) * i / steps);
+          audio.volume = clamp01(from + (target() - from) * i / steps);
           fadeId = timers.set(step, fadeMs / steps);
         }
       }
       fadeId = timers.set(step, fadeMs / steps);
     }
 
-    function fail() {
+    function fail(err) {
+      // A load problem or an interrupted start is not a blocked autoplay; the error event handles the former.
+      var name = err && err.name;
+      if (name === "NotSupportedError" || name === "AbortError") return;
       playing = false;
       if (!on) return;
       blocked = true;
@@ -585,10 +594,11 @@ var Core = (function () {
         fail();
         return;
       }
-      if (result && typeof result.then === "function") result.then(null, fail);
+      if (result && typeof result.then === "function") result.then(null, function (e) { fail(e); });
     }
 
     function playNew(volume) {
+      ended = false;
       current = pickTrack(tracks.length, rnd, current);
       audio.preload = "none";
       audio.src = tracks[current].file;
@@ -597,7 +607,32 @@ var Core = (function () {
     }
 
     audio.onended = function () {
+      playing = false;
+      failures = 0;
+      if (!on) {
+        ended = true;
+        return;
+      }
+      playNew(level);
+      notify();
+    };
+
+    audio.onplaying = function () {
+      failures = 0;
+    };
+
+    // A track that cannot be loaded or decoded: try the next one; when all fail in a row, stop without saving "off".
+    audio.onerror = function () {
       if (!on) return;
+      failures++;
+      if (failures >= tracks.length) {
+        on = false;
+        playing = false;
+        current = -1;
+        failures = 0;
+        notify();
+        return;
+      }
       playNew(level);
       notify();
     };
@@ -611,6 +646,7 @@ var Core = (function () {
           return;
         }
         on = true;
+        failures = 0;
         playNew(level);
         notify();
       },
@@ -625,9 +661,9 @@ var Core = (function () {
         }
         if (on) {
           on = false;
-          o.store.set(false);
+          if (!o.forceOff) o.store.set(false);
           notify();
-          fade(0, function () {
+          fade(false, function () {
             audio.pause();
             playing = false;
           });
@@ -635,13 +671,14 @@ var Core = (function () {
         }
         on = true;
         blocked = false;
-        o.store.set(true);
-        if (current < 0) playNew(0);
+        failures = 0;
+        if (!o.forceOff) o.store.set(true);
+        if (current < 0 || ended) playNew(0);
         else if (!playing) {
           audio.volume = 0;
           callPlay();
         }
-        fade(level);
+        fade(true);
         notify();
       },
       setVolume: function (v) {

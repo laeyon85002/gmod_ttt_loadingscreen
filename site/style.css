@@ -42,6 +42,7 @@ h3 { font-size: .75vw; letter-spacing: .2em; text-transform: uppercase; color: #
 h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 
 .brand { display: flex; align-items: center; position: relative; }
+.brandtext { padding-right: 2vw; }
 /* Music button and title sit on top of the card corner (absolute), so the card keeps its height. */
 .musicbtn { position: absolute; top: .9vh; right: .7vw; width: max(18px, 1.5vw); height: max(18px, 1.5vw); padding: 0; border: 0; border-radius: 6px; background: transparent; color: #c3a6ff; cursor: pointer; }
 .musicbtn:hover { color: #fff; background: rgba(157, 108, 240, .25); }

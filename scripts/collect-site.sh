@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies the runtime files of the site into an artifact folder for GitHub Pages:
-# index.html, style.css, *.js (without tests) and img/. Usage: bash scripts/collect-site.sh site _site
+# index.html, style.css, *.js (without tests), img/ and audio/. Usage: bash scripts/collect-site.sh site _site
 set -euo pipefail
 src="$1"
 out="$2"
@@ -15,3 +15,4 @@ for f in "$src"/*.js; do
   esac
 done
 cp -R "$src/img" "$out/img"
+cp -R "$src/audio" "$out/audio"

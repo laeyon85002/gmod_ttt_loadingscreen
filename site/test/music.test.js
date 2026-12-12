@@ -99,7 +99,7 @@ test("music store survives a storage that throws or is missing", function () {
 
 function fakeAudio(playResult) {
   var a = {
-    src: "", volume: 1, preload: "", playCalls: 0, pauseCalls: 0, onended: null,
+    src: "", volume: 1, preload: "", playCalls: 0, pauseCalls: 0, onended: null, onerror: null, onplaying: null,
     play: function () {
       a.playCalls++;
       return playResult ? playResult() : undefined;
