@@ -174,11 +174,11 @@ test("A9 R9: the sentences exist at least three times in de and en, are whole se
   assert.strictEqual(x.troll.view().louder, LANG.en.troll_louder[idx]);
 });
 
-test("A9 R9: the page wires it: the slider calls gainChanged, the extra sentence is drawn, the cache version is 016", function () {
+test("A9 R9: the page wires it: the slider calls gainChanged, the extra sentence is drawn, the cache version is 017", function () {
   assert.ok(/button\.gainChanged\(/.test(appSrc), "the page tells the prank about the slider");
   assert.ok(/v\.louder/.test(appSrc), "the page draws the extra sentence");
   ["style.css", "config.js", "lang.js", "core.js", "app.js"].forEach(function (f) {
-    assert.ok(htmlSrc.indexOf(f + "?v=016") >= 0, f);
+    assert.ok(htmlSrc.indexOf(f + "?v=017") >= 0, f);
   });
-  assert.ok(htmlSrc.indexOf("?v=015") < 0);
+  assert.ok(htmlSrc.indexOf("?v=016") < 0);
 });

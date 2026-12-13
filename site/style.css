@@ -59,6 +59,9 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 .musicbtn { flex: none; width: max(18px, 1.5vw); height: max(18px, 1.5vw); padding: 0; border: 0; border-radius: 6px; background: transparent; color: #c3a6ff; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .musicbtn svg { display: block; width: 100%; height: 100%; }
 .musicbtn:hover { color: #fff; background: rgba(157, 108, 240, .25); }
+.musicbtn:disabled { cursor: default; pointer-events: none; }
+.musicbtn:disabled:hover { color: #c3a6ff; background: transparent; }
+.musicbtn.off:disabled:hover, .musicbtn.mute:disabled:hover { color: #8d86a8; }
 .musicbtn .strike { display: none; }
 .musicbtn.off { color: #8d86a8; }
 .musicbtn.off .wave { display: none; }

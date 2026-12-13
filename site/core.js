@@ -1307,6 +1307,15 @@ var Core = (function () {
     return demo && typeof value === "string" ? value : "";
   }
 
+  // "game" = the page runs in the loading screen of GMod, "browser" = demo, preview, any normal browser (spec 009).
+  // GMod's menu code switches the mouse off for the page, so the game only shows the sound pill. No user agent of
+  // GMod's browser is documented, so the first real GameDetails call is the sign; the demo forces it with ?ingame=1.
+  function playMode(o) {
+    var x = o || {};
+    if (x.demo) return x.ingame === "1" ? "game" : "browser";
+    return x.gameDetails === true ? "game" : "browser";
+  }
+
   // The volume area is greyed out while the music is off or blocked.
   function volumeDimmed(s) {
     return !(s.on && !s.blocked);
@@ -1692,6 +1701,7 @@ var Core = (function () {
     createFlee: createFlee,
     trollForced: trollForced,
     volumeDimmed: volumeDimmed,
+    playMode: playMode,
     normalizeActivity: normalizeActivity,
     shortFileName: shortFileName
   };
