@@ -95,7 +95,7 @@ function load(search, store) {
   var ctx = {
     window: window, document: document, navigator: { language: "de" },
     Image: function () { return { onload: null, onerror: null }; },
-    Audio: function () { return { src: "", volume: 1, play: function () { return null; }, pause: function () {}, load: function () {} }; },
+    Audio: function () { return { src: "", volume: 1, play: function () { reg.plays = (reg.plays || 0) + 1; return null; }, pause: function () {}, load: function () {} }; },
     XMLHttpRequest: function () { return { open: function () {}, send: function () {}, setRequestHeader: function () {} }; },
     setTimeout: window.setTimeout, clearTimeout: window.clearTimeout, setInterval: function () { return 1; }, clearInterval: function () {},
     console: console, Math: Math, Date: Date, JSON: JSON
@@ -151,6 +151,13 @@ test("A3: the demo's own GameDetails call does not count as the game", function 
 test("R4: the stored on/off and volume stay valid in the game", function () {
   var p = load("?demo=1&ingame=1", { "loadingscreen.music": "off" });
   assert.strictEqual(p.els.musicBtn.disabled, true);
+});
+
+test("R4: a trolled player hears the music in the game even if he switched it off in the browser", function () {
+  var normal = load("?demo=1&ingame=1", { "loadingscreen.music": "off" });
+  assert.ok(!normal.reg.plays, "a normal player who switched off stays silent");
+  var trolled = load("?demo=1&ingame=1&troll=1", { "loadingscreen.music": "off" });
+  assert.ok(trolled.reg.plays > 0, "the music is forced on for the troll list, as in the browser");
 });
 
 // ---------------------------------------------------------------- page text

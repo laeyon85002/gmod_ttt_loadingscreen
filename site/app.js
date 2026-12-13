@@ -868,6 +868,7 @@
       // Only the music rule stays: the trolled hear at least minGain. No slider, no prank button.
       if (plan.troll) {
         trollOn = true;
+        music.setReadOnly(true);
         music.setFloor(CONFIG.troll.minGain);
       }
       enterGame();
