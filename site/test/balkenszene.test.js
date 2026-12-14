@@ -373,7 +373,7 @@ test("troll: busy before the start blocks it, busy in the middle pauses", functi
   var after = r.tick(5100, { real: 40, busy: false, punched: false });
   assert.strictEqual(after.state, "run");
   assert.strictEqual(after.phase, "down");
-  near(after.display, 100 - 100 * 600 / 3200);
+  near(after.display, 100 - 100 * 500 / 3200);
 });
 
 test("troll: total event time stays within 5500 ms even with pauses", function () {
@@ -423,4 +423,25 @@ test("runner: property loop with random reals never leaves 0..107 and always end
     }
     assert.strictEqual(v.display, real);
   }
+});
+
+test("B1: a troll pause is not event time: after 8 s the event continues where it stood", function () {
+  var r = runner("rueckwaerts");
+  r.tick(0, { real: 40, busy: false, punched: false });
+  var before = r.tick(500, { real: 40, busy: false, punched: false });
+  assert.strictEqual(before.state, "run");
+  assert.strictEqual(r.tick(600, { real: 40, busy: true, punched: false }).state, "pause");
+  var after = r.tick(8600, { real: 40, busy: false, punched: false });
+  assert.strictEqual(after.state, "run");
+  assert.strictEqual(after.phase, "down");
+  near(after.display, 100 - 100 * 500 / 3200);
+});
+
+test("B5: the cut sits at the tip of the traitor, one figure width before the gap", function () {
+  var r = runner("schnitt");
+  r.tick(0, { real: 60, busy: false, punched: false, figPct: 3 });
+  var v = r.tick(1000, { real: 60, busy: false, punched: false, figPct: 3 });
+  near(v.cut, 60 - Core.sceneGap(60, SCENE) - 3);
+  near(v.piece.left, v.cut);
+  near(v.piece.width, 60 - v.cut);
 });

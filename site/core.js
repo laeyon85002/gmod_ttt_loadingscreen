@@ -1994,7 +1994,7 @@ var Core = (function () {
         }
         state = "run";
         p = real;
-        c = Math.max(0, p - sceneGap(p, o.scene));
+        c = Math.max(0, p - (inp.figPct || 0) - sceneGap(p, o.scene));
         te = frozen ? clampTo(o.freezeAt, 0, EVENT_MAX_MS) : 0;
         if (name === "restzeit") {
           var seq = eventSayCount(o.cfg, name);
@@ -2006,7 +2006,8 @@ var Core = (function () {
         }
         if (o.onStart) o.onStart();
       } else {
-        var dt = Math.max(0, now - lastNow);
+        // The time of a troll pause is not event time: the first tick after it counts nothing.
+        var dt = state === "pause" ? 0 : Math.max(0, now - lastNow);
         if (inp.busy) {
           state = "pause";
           lastNow = now;
