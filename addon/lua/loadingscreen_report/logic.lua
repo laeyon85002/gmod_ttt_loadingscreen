@@ -1286,9 +1286,13 @@ function M.rolesFingerprint(payload)
 	return table.concat(parts, "\n")
 end
 
--- "skip" for a list the service accepted or rejected before, otherwise "send".
-function M.rolesDecision(fingerprint, accepted, rejected)
-	if fingerprint ~= nil and (fingerprint == accepted or fingerprint == rejected) then return "skip" end
+-- "skip" for a list the service accepted or rejected before, otherwise "send". `force` (round start,
+-- first join) sends an accepted list again: another server of the same install may have overwritten it
+-- in the service since (Spec 010). A rejected list stays unsent.
+function M.rolesDecision(fingerprint, accepted, rejected, force)
+	if fingerprint == nil then return "send" end
+	if fingerprint == rejected then return "skip" end
+	if fingerprint == accepted and force ~= true then return "skip" end
 
 	return "send"
 end
