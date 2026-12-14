@@ -164,7 +164,7 @@ test("R4: a trolled player hears the music in the game even if he switched it of
 
 test("the cache version is 018 and the stylesheet knows the display state", function () {
   var html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.ok(/style\.css\?v=020/.test(html) && /app\.js\?v=020/.test(html));
+  assert.ok(/style\.css\?v=021/.test(html) && /app\.js\?v=021/.test(html));
   var css = fs.readFileSync(path.join(root, "style.css"), "utf8");
   assert.ok(/\.musicbtn:disabled|\.musicbtn\[disabled\]/.test(css), "no hover and no pointer on the disabled button");
 });
