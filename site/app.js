@@ -227,6 +227,7 @@
     btn.setAttribute("aria-disabled", "true");
     btn.setAttribute("aria-pressed", "false");
     $("soundChip").classList.add("display");
+    show("soundChip", false);
     if (music) renderMusic();
   }
 

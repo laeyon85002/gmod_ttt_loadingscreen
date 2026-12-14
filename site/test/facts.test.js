@@ -30,17 +30,42 @@ test("mapTitle shows display name large and the technical name in brackets", fun
   assert.deepStrictEqual(Core.mapTitle("ttt_talsperre", "Talsperre"), { main: "Talsperre", tech: "(ttt_talsperre)" });
 });
 
-test("mapTitle without a usable display name shows only the technical name", function () {
-  var only = { main: "ttt_talsperre", tech: "" };
-  assert.deepStrictEqual(Core.mapTitle("ttt_talsperre", null), only);
-  assert.deepStrictEqual(Core.mapTitle("ttt_talsperre", undefined), only);
-  assert.deepStrictEqual(Core.mapTitle("ttt_talsperre", ""), only);
-  assert.deepStrictEqual(Core.mapTitle("ttt_talsperre", "   "), only);
-  assert.deepStrictEqual(Core.mapTitle("ttt_talsperre", 5), only);
+test("mapTitle without a usable display name derives one from the technical name (Leon 2026-12-14)", function () {
+  var derived = { main: "Talsperre", tech: "(ttt_talsperre)" };
+  assert.deepStrictEqual(Core.mapTitle("ttt_talsperre", null), derived);
+  assert.deepStrictEqual(Core.mapTitle("ttt_talsperre", undefined), derived);
+  assert.deepStrictEqual(Core.mapTitle("ttt_talsperre", ""), derived);
+  assert.deepStrictEqual(Core.mapTitle("ttt_talsperre", "   "), derived);
+  assert.deepStrictEqual(Core.mapTitle("ttt_talsperre", 5), derived);
+  assert.deepStrictEqual(Core.mapTitle("ttt_testlab", null), { main: "Testlab", tech: "(ttt_testlab)" });
+});
+
+test("prettyMapName drops prefix and version endings and capitalises the words", function () {
+  var cases = {
+    ttt_testlab: "Testlab",
+    ttt_clue_2018_b7: "Clue 2018",
+    ttt_auskeld_v1_1: "Auskeld",
+    ttt_kakariko_v4a: "Kakariko",
+    ttt_community_pool_2017_b19: "Community Pool 2017",
+    ttt_dust2: "Dust2",
+    ttt_some_map_v2_final: "Some Map",
+    "ttt2_rooftops-night_rc3": "Rooftops Night",
+    gm_flatgrass: "Flatgrass",
+    "TTT_Lego": "Lego"
+  };
+  Object.keys(cases).forEach(function (k) { assert.strictEqual(Core.prettyMapName(k), cases[k], k); });
+  assert.strictEqual(Core.prettyMapName("ttt_"), "");
+  assert.strictEqual(Core.prettyMapName(""), "");
+  assert.strictEqual(Core.prettyMapName(null), "");
+});
+
+test("mapTitle without anything to derive shows only the technical name", function () {
+  assert.deepStrictEqual(Core.mapTitle("ttt_", null), { main: "ttt_", tech: "" });
+  assert.deepStrictEqual(Core.mapTitle("", null), { main: "", tech: "" });
 });
 
 test("mapTitle ignores case when display name equals the technical name", function () {
-  assert.deepStrictEqual(Core.mapTitle("TTT_Talsperre", "ttt_talsperre"), { main: "TTT_Talsperre", tech: "" });
+  assert.deepStrictEqual(Core.mapTitle("TTT_Talsperre", "ttt_talsperre"), { main: "Talsperre", tech: "(TTT_Talsperre)" });
 });
 
 test("mapSizeClass follows the main title", function () {

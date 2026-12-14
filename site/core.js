@@ -236,9 +236,25 @@ var Core = (function () {
   }
 
   // Map title: display name large, technical name small in brackets; only the technical name without a display name.
+  // Trailing parts of a map name that only number its builds: v2, v4a, b7, a13, rc3, 1, final, fix.
+  var MAP_VERSION = /^(v\d+[a-z]?|[ab]\d+[a-z]?|rc\d+|\d{1,2}|final|fixed|fix|beta|alpha)$/;
+
+  // ttt_clue_2018_b7 -> "Clue 2018": without prefix and version endings, words capitalised (Leon 2026-12-14).
+  function prettyMapName(technical) {
+    if (technical === null || technical === undefined) return "";
+    var parts = String(technical).toLowerCase().split(/[_\-\s]+/);
+    if (parts.length > 1) parts.shift();
+    var words = [];
+    for (var i = 0; i < parts.length; i++) if (parts[i]) words.push(parts[i]);
+    while (words.length > 1 && MAP_VERSION.test(words[words.length - 1])) words.pop();
+    for (var j = 0; j < words.length; j++) words[j] = words[j].charAt(0).toUpperCase() + words[j].slice(1);
+    return words.join(" ");
+  }
+
   function mapTitle(technical, displayName) {
     var tech = String(technical === null || technical === undefined ? "" : technical);
     var name = typeof displayName === "string" ? trim(displayName) : "";
+    if (!name || name.toLowerCase() === tech.toLowerCase()) name = prettyMapName(tech);
     if (!name || name.toLowerCase() === tech.toLowerCase()) return { main: tech, tech: "" };
     return { main: name, tech: "(" + tech + ")" };
   }
@@ -1640,6 +1656,7 @@ var Core = (function () {
     isSteamId64: isSteamId64,
     isHttps: isHttps,
     mapTitle: mapTitle,
+    prettyMapName: prettyMapName,
     formatNumber: formatNumber,
     buildFacts: buildFacts,
     routePhrase: routePhrase,

@@ -113,7 +113,7 @@ function load(search, store) {
 
 test("A2: in game mode volume, troll and dialog are hidden and the button is only a display", function () {
   var p = load("?demo=1&ingame=1&troll=flucht,rutsch&music=0");
-  ["volume", "troll", "trollDlg"].forEach(function (id) { assert.ok(hidden(p.els[id]), id + " hidden"); });
+  ["volume", "troll", "trollDlg", "soundChip"].forEach(function (id) { assert.ok(hidden(p.els[id]), id + " hidden"); });
   var b = p.els.musicBtn;
   assert.strictEqual(b.disabled, true);
   assert.strictEqual(b.getAttribute("tabindex"), "-1");
@@ -162,9 +162,9 @@ test("R4: a trolled player hears the music in the game even if he switched it of
 
 // ---------------------------------------------------------------- page text
 
-test("the cache version is 017 and the stylesheet knows the display state", function () {
+test("the cache version is 018 and the stylesheet knows the display state", function () {
   var html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.ok(/style\.css\?v=017/.test(html) && /app\.js\?v=017/.test(html));
+  assert.ok(/style\.css\?v=018/.test(html) && /app\.js\?v=018/.test(html));
   var css = fs.readFileSync(path.join(root, "style.css"), "utf8");
   assert.ok(/\.musicbtn:disabled|\.musicbtn\[disabled\]/.test(css), "no hover and no pointer on the disabled button");
 });
