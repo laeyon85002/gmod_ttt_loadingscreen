@@ -2,7 +2,7 @@
 var LANG = {
   de: {
     page_title: "SuperSport1988 – Ladebildschirm",
-    kicker: "Du betrittst",
+    kicker: "Szenario wird geladen:",
     status_waiting: "Verbindung zum Server wird aufgebaut …",
     welcome_back: "Willkommen zurück, {name}",
     welcome_new: "Willkommen, {name}! Du bist zum ersten Mal hier. Sei nett zu den Melonen.",
@@ -233,7 +233,7 @@ var LANG = {
   },
   en: {
     page_title: "SuperSport1988 – Loading screen",
-    kicker: "Now entering",
+    kicker: "Loading scenario:",
     status_waiting: "Connecting to the server …",
     welcome_back: "Welcome back, {name}",
     welcome_new: "Welcome, {name}! This is your first time here. Be kind to the melons.",

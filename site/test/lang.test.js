@@ -159,3 +159,8 @@ test("spec 008: eventText returns text for every shape", function () {
     assert.strictEqual(Core.eventText(LANG[l], "schnitt", null), "");
   });
 });
+
+test("Leon 2026-12-14: the line above the map name speaks of the map", function () {
+  assert.strictEqual(LANG.de.kicker, "Szenario wird geladen:");
+  assert.strictEqual(LANG.en.kicker, "Loading scenario:");
+});
