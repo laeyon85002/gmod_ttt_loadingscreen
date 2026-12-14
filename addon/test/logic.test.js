@@ -1204,3 +1204,14 @@ lt("rolesDecision: the same as the accepted or the rejected list skips, a new on
   `);
   assert.deepEqual(r, ["skip", "skip", "send", "send", "skip"]);
 });
+
+lt("rolesDecision: forced (round start, first join) sends the accepted list again, never the rejected one", async (L) => {
+  const r = await L.run(`
+    return {
+      logic.rolesDecision("A", "A", nil, true), logic.rolesDecision("A", nil, "A", true),
+      logic.rolesDecision("A", "A", "A", true), logic.rolesDecision("A", "B", "C", true),
+      logic.rolesDecision("A", "A", nil, false),
+    }
+  `);
+  assert.deepEqual(r, ["send", "skip", "skip", "send", "skip"]);
+});

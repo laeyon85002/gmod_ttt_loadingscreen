@@ -479,15 +479,81 @@ gt("roles: a map start sends one report after 20 s with team, color and names, n
   assert.deepEqual(req, ["https://service.example/v1/ingest", "Bearer secret", "POST"]);
 });
 
-gt("roles: a second check without a change sends nothing, also after a tick and a new round", async ({ L }) => {
+gt("roles: a second check without a change sends nothing, also after two ticks and a ConVar callback", async ({ L }) => {
   await L.run(`
     setupRoles()
     startAddon()
     mapStart()
     rolesHttp()[1].success(204)
     tick()
-    callHook("TTTPrepareRound")
+    setCv("ttt_jester_enabled", true)
     tick()
+  `);
+  assert.equal((await rolesBodies(L)).length, 1);
+});
+
+// Spec 010: the service holds one list for every reporting server. Another server from the same install
+// (a MapForge smoke run uses the same addons and data/loadingscreen/config.json) may overwrite it, so the
+// list accepted earlier says nothing about the stand of the service.
+gt("roles: a new round sends the unchanged list again, so the service is right at the latest by then (010)", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    callHook("TTTPrepareRound")
+  `);
+  const bodies = await rolesBodies(L);
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(bodies[1], bodies[0]);
+});
+
+gt("roles: the first human joining sends the unchanged list again, a bot or a second human does not (010)", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    local p, q = mkPlayer(pid(1)), mkPlayer(pid(2))
+    local bot = mkPlayer("90071996842377216", { bot = true })
+    _humans = { p }
+    callHook("PlayerInitialSpawn", p)
+  `);
+  assert.equal((await rolesBodies(L)).length, 2, "the first human");
+  await L.run(`
+    rolesHttp()[2].success(204)
+    callHook("PlayerInitialSpawn", mkPlayer("90071996842377216", { bot = true }))
+    _humans = { _humans[1], mkPlayer(pid(2)) }
+    callHook("PlayerInitialSpawn", _humans[2])
+  `);
+  assert.equal((await rolesBodies(L)).length, 2, "no report for a bot or a second human");
+});
+
+gt("roles: a forced report noted during a flight is still forced after a 503 of that flight (010)", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(204)
+    callHook("TTTPrepareRound") -- report 2, open
+    callHook("TTTPrepareRound") -- noted
+    rolesHttp()[2].success(503)
+  `);
+  assert.equal((await rolesBodies(L)).length, 3, "the noted round start sends although the list was accepted before");
+  await L.run(`rolesHttp()[3].success(204)`);
+  assert.equal((await rolesBodies(L)).length, 3, "nothing is left to send");
+});
+
+gt("roles: a rejected list stays unsent at a new round and at the first join (010)", async ({ L }) => {
+  await L.run(`
+    setupRoles()
+    startAddon()
+    mapStart()
+    rolesHttp()[1].success(400)
+    callHook("TTTPrepareRound")
+    local p = mkPlayer(pid(1))
+    _humans = { p }
+    callHook("PlayerInitialSpawn", p)
   `);
   assert.equal((await rolesBodies(L)).length, 1);
 });
