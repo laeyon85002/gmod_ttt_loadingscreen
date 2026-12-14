@@ -85,15 +85,15 @@ body { font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #eef; backgr
 .scene.ev-stolpern.ph-help .trai .arm { animation: flap .5s steps(2) infinite; }
 
 /* Traitor cuts the bar: the piece right of the cut falls off, the detective walks in and tapes it back on. */
-.piece { position: absolute; top: 0; height: 100%; display: none; border-radius: 1vh; background: linear-gradient(90deg, #6b33c9, #b07cff); box-shadow: 0 0 20px #8f55ee; transition: transform 1.2s ease-out; }
+.piece { position: absolute; top: 0; height: 100%; display: none; border-radius: 1vh; background: linear-gradient(90deg, #6b33c9, #b07cff); box-shadow: 0 0 20px #8f55ee; transition: transform 1.2s ease-out, opacity 1.2s; }
 .piece.on { display: block; }
 .scene.ev-schnitt.ph-cut .trai .arm { animation: flap .3s steps(2) infinite; }
-.scene.ev-schnitt.ph-fall ~ .barwrap .piece, .scene.ev-schnitt.ph-walk ~ .barwrap .piece { transform: translateY(5vh) rotate(18deg); transition: transform .8s ease-in; }
+.scene.ev-schnitt.ph-fall ~ .barwrap .piece, .scene.ev-schnitt.ph-walk ~ .barwrap .piece { transform: translateY(3vh) rotate(18deg); opacity: 0; transition: transform .8s ease-in, opacity .8s ease-in; }
 .scene.ev-schnitt.ph-walk .fig.det, .scene.ev-schnitt.ph-glue .fig.det { visibility: visible; }
 .scene.ev-schnitt.ph-glue .tape { display: block; }
 
 /* One line below the bar for sayings, countdown and punchline: fixed width, never wraps, never grows the page. */
-.scenesay { position: absolute; left: 0; top: 100%; width: 100%; margin-top: .8vh; height: 1.4em; font-size: max(12px, .95vw); line-height: 1.4; color: #c3a6ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scenesay { position: absolute; left: 0; top: 100%; width: 100%; margin-top: .8vh; height: 1.4em; font-size: min(max(12px, .95vw), 2.2vh); line-height: 1.4; color: #c3a6ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (prefers-reduced-motion: reduce) {
   .fig, .fig.det, .fig svg, .piece, .scene.punch.end-banane .trai svg { transition: none; }
