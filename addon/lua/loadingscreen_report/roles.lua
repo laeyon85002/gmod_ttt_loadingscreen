@@ -1,8 +1,10 @@
 -- Roles of TTT2: which roles are on (name, team, color, display names de and en) go to the service as
 -- their own report {"roles": {...}}, so a rejected list never takes play time with it (Spec 005).
--- A report goes out after the map start, when a role ConVar changes (F1 menu, rcon), at a new round, when
--- the last human leaves and every 5 minutes, but only when the list differs from the last accepted or
--- rejected one. Only one report is in flight; a check meanwhile is repeated once after the answer.
+-- A report goes out after the map start, when a role ConVar changes (F1 menu, rcon), when the last human
+-- leaves and every 5 minutes, but only when the list differs from the last accepted or rejected one.
+-- A new round and the first human joining send also the accepted list again (Spec 010): the service
+-- keeps one list for every server, and another server of the same install may have overwritten it.
+-- Only one report is in flight; a check meanwhile is repeated once after the answer.
 -- Every rule lives in logic.lua. Display names come from the language files of the roles, read as text.
 return function(ctx)
 	local logic = ctx.logic
@@ -17,7 +19,7 @@ return function(ctx)
 	}
 
 	local accepted, rejected -- fingerprints of the last list the service accepted or rejected
-	local inflight, recheck = false, false
+	local inflight, recheck, recheckForced = false, false, false
 	local loggedDropped = false
 
 	local function Available()
@@ -115,11 +117,13 @@ return function(ctx)
 		return payload, (dropped or 0) + badNames
 	end
 
-	local function Check()
+	-- forced: send the list even when the service accepted it before (never a rejected one).
+	local function Check(forced)
 		if not ctx.config then return end
 
 		if inflight then
 			recheck = true
+			recheckForced = recheckForced or forced == true
 
 			return
 		end
@@ -141,10 +145,10 @@ return function(ctx)
 		end
 
 		local fingerprint = logic.rolesFingerprint(payload)
-		if logic.rolesDecision(fingerprint, accepted, rejected) == "skip" then return end
+		if logic.rolesDecision(fingerprint, accepted, rejected, forced == true) == "skip" then return end
 
 		inflight = true
-		recheck = false
+		recheck, recheckForced = false, false
 
 		local started, err = pcall(ctx.Post, util.TableToJSON({
 			roles = payload
@@ -165,8 +169,9 @@ return function(ctx)
 
 			-- A new check only when one was noted during the flight; a failure alone starts no loop.
 			if recheck then
-				recheck = false
-				Check()
+				local again = recheckForced
+				recheck, recheckForced = false, false
+				Check(again)
 			end
 		end)
 
@@ -178,8 +183,8 @@ return function(ctx)
 	end
 
 	-- GMod catches no error in a hook, a ConVar callback or a timer: one failing check must not leave them.
-	local function SafeCheck()
-		local ok, err = pcall(Check)
+	local function SafeCheck(forced)
+		local ok, err = pcall(Check, forced == true)
 
 		if not ok then
 			ctx.Log("roles check failed: " .. tostring(err))
@@ -225,7 +230,18 @@ return function(ctx)
 	end)
 
 	hook.Add("TTTPrepareRound", "loadingscreen_report_roles_round", function()
-		SafeCheck()
+		SafeCheck(true)
+	end)
+
+	-- The first human wakes an empty server; with one human TTT2 starts no round (ttt_minimum_players 2).
+	hook.Add("PlayerInitialSpawn", "loadingscreen_report_roles_join", function(ply)
+		if not IsValid(ply) or ply:IsBot() then return end
+
+		for _, human in ipairs(player.GetHumans()) do
+			if human ~= ply then return end
+		end
+
+		SafeCheck(true)
 	end)
 
 	ctx.init[#ctx.init + 1] = function()
