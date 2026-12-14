@@ -147,3 +147,13 @@ Gesamturteil: mergebar nach Behebung. Noch nicht behoben, Seite nicht gemergt.
 - S5 gering: Dunkle Pillen bekommen einen Rand `box-shadow: inset 0 0 0 1px rgba(255,255,255,.18)`. Orchestrator-Entscheidung: einbauen.
 - S6 gering: Cache-Version beim zweiten Merge angleichen (007-nachtrag v=016, 005-seite v=017, Test trolle4.test.js:181).
 - S7 gering: Testluecken. layout() nur ueber die Reihenfolge im Quelltext geprueft. Die innerHTML-Suche um outerHTML und insertAdjacentHTML erweitern. Sollwerte gegen roles=none eintragen.
+
+### Behoben auf der Seite (2026-12-14)
+
+- S1 behoben in d013f42 (Leons Entscheidung: Online-Liste hat Vorrang, mindestens eine Reihe). `Core.planColumn`; Tests `site/test/rolesplan.test.js` (planColumn, Messtabelle `rolesplan.measured.json`), `page.test.js` (layout nutzt planColumn). Online-Reihen crowded, none/many: 1920x1080 4/3, 1366x768 4/3, 2560x1080 3/1, 3440x1440 3/1, 1920x800 2/1, 1600x600 2/2 (Rollenkachel dort verborgen).
+- S2 behoben in d013f42, Test `roles.test.js` "fitPills: tolerance of 0.05 pixel (S2)".
+- S3 behoben in d013f42, Test `roles.test.js` "S3: a name of underscores only ...".
+- S4 behoben in d013f42, Test `roles.test.js` "S4: the roles are sorted first ...".
+- S5 behoben in d013f42, Test `page.test.js` "spec 005 S5: the pills have a thin light rim ...".
+- S6 behoben im Merge 47ce213 (`?v=019`), Tests `page.test.js`, `trolle4.test.js`, `ingame.test.js`.
+- S7 behoben in d013f42: `es5.test.js` und `page.test.js` suchen auch outerHTML und insertAdjacentHTML; layout() ueber `planColumn`, Sollwerte in `rolesplan.measured.json`.
