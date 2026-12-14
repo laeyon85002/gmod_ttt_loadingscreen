@@ -1052,7 +1052,10 @@
     lastNow = now;
     stopSceneClock();
     var real = demoScene.pct !== null ? demoScene.pct : progress.value();
-    var v = runner.tick(now, { real: real, busy: trollBusy(), punched: lastScene.state === "punch" });
+    var figBox = $("scene").querySelector(".inno");
+    var barW = $("fill").parentNode.offsetWidth;
+    var figPct = figBox && figBox.offsetWidth > 0 && barW > 0 ? figBox.offsetWidth / barW * 100 : 0;
+    var v = runner.tick(now, { real: real, busy: trollBusy(), punched: lastScene.state === "punch", figPct: figPct });
     var s = scene.update(now, { real: real, eventOn: v.state === "run" || v.state === "pause" });
     lastScene = s;
     $("pct").textContent = v.pct + " %";

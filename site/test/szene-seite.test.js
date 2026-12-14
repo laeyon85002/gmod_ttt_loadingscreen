@@ -36,7 +36,7 @@ test("cache version 021 on all five files, no 020 left", function () {
 
 test("the scene track, the say line and the piece exist in the order of the plan", function () {
   var prog = slice('<div class="prog">', '<div class="side"');
-  var order = ['class="top"', 'id="scene"', 'class="barwrap"', 'class="track"', 'id="fill"', 'id="piece"', 'id="sceneSay"']
+  var order = ['id="scene"', 'class="barwrap"', 'class="track"', 'id="fill"', 'id="piece"', 'id="sceneSay"', 'class="top"', 'id="pct"', 'class="stat"']
     .map(function (s) { return prog.indexOf(s); });
   order.forEach(function (pos, i) { assert.ok(pos >= 0, "missing " + i); });
   for (var i = 1; i < order.length; i++) assert.ok(order[i] > order[i - 1], "order at " + i);
@@ -90,7 +90,7 @@ test("style: over track, fill without transition, say line, detective and piece"
   assert.ok(/white-space:\s*nowrap/.test(say[0]) && /overflow:\s*hidden/.test(say[0]) && /text-overflow:\s*ellipsis/.test(say[0]));
   assert.ok(/\.det\s*\{[^}]*transition:[^;}]*1\.8s/.test(css), "detective walks over 1800 ms");
   assert.ok(/\.piece\b/.test(css) && /\.piece\.on\b/.test(css), "piece is shown by .on");
-  assert.ok(/ph-fall[^{]*\.piece[^{]*\{[^}]*translateY/.test(css) || /\.piece[^{]*ph-fall/.test(css), "piece falls in ph-fall");
+  assert.ok(/ph-fall[^{]*\.piece[^{]*\{[^}]*piecefall/.test(css), "piece falls in ph-fall");
 });
 
 // ---- Verdrahtung in app.js (Quelltextpruefung; das Verhalten im Browser misst B-T6)
@@ -167,4 +167,21 @@ test("Leon 2026-12-14: the figures walk right on the bar, no gap between track a
   assert.ok(rule, ".barwrap rule");
   var m = /margin-top:\s*([^;]+);/.exec(rule[1]);
   assert.ok(!m || /^0(px|vh)?$/.test(m[1].trim()), "no margin between the figure track and the bar: " + (m && m[1]));
+});
+
+test("B4: the legs only run while walking or in an event phase with movement, not in look, punch or the troll pause", function () {
+  var rules = css.match(/[^{}]*\.l1[^{}]*\{[^}]*animation-play-state:\s*running[^}]*\}/g) || [];
+  assert.ok(rules.length > 0, "a running rule exists");
+  rules.forEach(function (r) {
+    assert.ok(!/\.scene\.look\b/.test(r) && !/\.scene\.punch\b/.test(r), "look/punch must not run the legs: " + r);
+  });
+  assert.ok(/\.scene\.ph-pause[^{]*\.l1[^{]*\{[^}]*animation-play-state:\s*paused/.test(css), "the pause stops the legs");
+});
+
+test("B2: the piece falls as a keyframe animation, not as a transition from display none", function () {
+  assert.ok(/@keyframes\s+piecefall\s*\{[\s\S]*?opacity[\s\S]*?\}\s*\}/i.test(css), "keyframes piecefall");
+  var fall = /\.scene\.ev-schnitt\.ph-fall[^{]*\.piece[^{]*\{([^}]*)\}/.exec(css);
+  assert.ok(fall, "ph-fall rule for the piece");
+  assert.ok(/animation:[^;]*piecefall/i.test(fall[1]), "fall uses the animation");
+  assert.ok(/forwards|both/.test(fall[1]), "the end state stays");
 });

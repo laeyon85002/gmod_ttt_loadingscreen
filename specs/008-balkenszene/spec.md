@@ -82,3 +82,4 @@ Auf dem Ladebalken läuft eine kleine Szene. Ein Innocent läuft an der Spitze d
 - Die Figuren stehen direkt auf dem Balken, nie links von seinem Anfang (x ≥ 0).
 - Beim Start steht der Traitor bei 0, der Innocent mit Abstand davor; beide sind ab dem ersten Bild sichtbar und laufen beim Laden nicht herein.
 - Kein Kuchen mehr: Das Ende „kuchen“ entfällt, dafür kommt „pfeifen“ (Banane, Winken, Pfeifen).
+- Neue Reihenfolge im Ladebereich von oben nach unten: Kicker, Kartenname, Spur mit den Figuren, Balken, Spruchzeile, darunter Prozent (links) und Status mit Dateiname (rechts). Über den Figuren steht nur der Kartenname. Die Grenze „höchstens 1 vh Versatz“ für Kartenname und Prozentzeile fällt weg; neu gilt: Abstand des Blocks zum unteren Rand mindestens etwa 2 vh (umgesetzt: 3 vh), keine Überlappung mit der rechten Spalte, Kartenname auf seinem Platz (gemessen höchstens etwa 1,5 vh höher als zuvor).

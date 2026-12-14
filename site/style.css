@@ -18,15 +18,15 @@ body { font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #eef; backgr
 
 .shade, .hero, .side { z-index: 5; }
 :root { --fig: min(2.3vw, 4vh); }
-/* The scene track adds --fig of height; the hero sinks by the same amount minus 1vh, so map name and percent move up by 1vh at most. */
-.hero { position: absolute; left: 5vw; bottom: calc(10vh - var(--fig)); width: 58vw; }
+/* Order top to bottom (Leon 2026-12-14): kicker, map name, figure track, bar, say line, then percent and status. The block keeps about 3vh from the bottom edge. */
+.hero { position: absolute; left: 5vw; bottom: 3vh; width: 58vw; }
 .kicker { font-size: max(12px, .9vw); letter-spacing: .35em; text-transform: uppercase; color: #c3a6ff; }
 .mapname { font-size: 5.6vw; font-weight: 800; line-height: 1.05; margin-top: 1vh; text-shadow: 0 6px 30px rgba(0, 0, 0, .6); }
 .mapname.long { font-size: 4.2vw; }
 .mapname.xlong { font-size: 3vw; }
 .mapname small { display: block; margin-top: .25em; font-size: .29em; font-weight: 400; line-height: 1.2; color: #a9a2c4; letter-spacing: .02em; text-shadow: none; }
 .prog { position: relative; margin-top: 5vh; }
-.prog .top { display: flex; justify-content: space-between; align-items: baseline; }
+.prog .top { margin-top: .6vh; display: flex; justify-content: space-between; align-items: baseline; }
 .pct { font-size: 3.2vw; font-weight: 800; }
 .stat { font-size: max(12px, .9vw); color: #cfc8e8; text-align: right; max-width: 36vw; }
 .stat span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -52,8 +52,9 @@ body { font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #eef; backgr
 @keyframes hop { from { transform: translateY(0); } to { transform: translateY(-2px); } }
 .l1, .l2 { animation: stride .4s steps(2) infinite; animation-play-state: paused; }
 .l2 { animation-direction: reverse; }
-.scene.walk .l1, .scene.walk .l2, .scene.look .l1, .scene.look .l2, .scene.punch .l1, .scene.punch .l2,
+.scene.walk .l1, .scene.walk .l2,
 .scene.event .l1, .scene.event .l2 { animation-play-state: running; }
+.scene.ph-pause .l1, .scene.ph-pause .l2 { animation-play-state: paused; }
 .scene.stand .l1, .scene.stand .l2 { animation-play-state: paused; }
 
 /* Looking around: the innocent turns, the traitor whistles or hides the knife. */
@@ -88,16 +89,18 @@ body { font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #eef; backgr
 .piece { position: absolute; top: 0; height: 100%; display: none; border-radius: 1vh; background: linear-gradient(90deg, #6b33c9, #b07cff); box-shadow: 0 0 20px #8f55ee; transition: transform 1.2s ease-out, opacity 1.2s; }
 .piece.on { display: block; }
 .scene.ev-schnitt.ph-cut .trai .arm { animation: flap .3s steps(2) infinite; }
-.scene.ev-schnitt.ph-fall ~ .barwrap .piece, .scene.ev-schnitt.ph-walk ~ .barwrap .piece { transform: translateY(3vh) rotate(18deg); opacity: 0; transition: transform .8s ease-in, opacity .8s ease-in; }
+@keyframes piecefall { from { transform: translateY(0) rotate(0deg); opacity: 1; } to { transform: translateY(3vh) rotate(18deg); opacity: 0; } }
+.scene.ev-schnitt.ph-fall ~ .barwrap .piece { animation: piecefall .8s ease-in forwards; }
+.scene.ev-schnitt.ph-walk ~ .barwrap .piece { transform: translateY(3vh) rotate(18deg); opacity: 0; transition: none; }
 .scene.ev-schnitt.ph-walk .fig.det, .scene.ev-schnitt.ph-glue .fig.det { visibility: visible; }
 .scene.ev-schnitt.ph-glue .tape { display: block; }
 
 /* One line below the bar for sayings, countdown and punchline: fixed width, never wraps, never grows the page. */
-.scenesay { position: absolute; left: 0; top: 100%; width: 100%; margin-top: .8vh; height: 1.4em; font-size: min(max(12px, .95vw), 2.2vh); line-height: 1.4; color: #c3a6ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scenesay { width: 100%; margin-top: .8vh; height: 1.4em; font-size: min(max(12px, .95vw), 2.2vh); line-height: 1.4; color: #c3a6ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (prefers-reduced-motion: reduce) {
   .fig, .fig.det, .fig svg, .piece, .scene.punch.end-banane .trai svg { transition: none; }
-  .l1, .l2, .note, .arm, .wave { animation: none !important; }
+  .l1, .l2, .note, .arm, .wave, .piece { animation: none !important; }
 }
 
 /* Right column: the cards stack from the top with a fixed gap. No card shrinks, none is pushed down
