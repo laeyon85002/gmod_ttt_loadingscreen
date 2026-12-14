@@ -23,9 +23,9 @@ Auf dem Ladebalken läuft eine kleine Szene. Ein Innocent läuft an der Spitze d
   - Steht der Fortschritt still, etwa bei „Sending client info“, bleiben beide stehen. Nach einigen Sekunden schaut der Innocent sich um, und der Traitor tut unschuldig: Er pfeift oder versteckt das Messer.
 - **R3 Pointe bei 100 %:**
   - Der Innocent dreht sich um, der Traitor erschrickt.
-  - Zufällig eins von mehreren Enden: Der Traitor tut, als hätte er nur Kuchen geschnitten. Oder der Innocent zieht eine Banane und der Traitor flieht. Oder beide winken.
+  - Zufällig eins von mehreren Enden: Der Innocent zieht eine Banane und der Traitor flieht. Oder beide winken. Oder der Traitor versteckt das Messer hinter dem Rücken und pfeift unschuldig.
   - Mindestens drei Enden.
-  - Ein kurzer Text in de und en ist erlaubt, etwa „Nur Kuchen, ehrlich!“.
+  - Ein kurzer Text in de und en ist erlaubt, etwa „Der Traitor pfeift ein Liedchen. Völlig unverdächtig.“.
 - **R4 Rücksicht:**
   - Die Szene überdeckt weder Prozentzahl noch Statuszeile, noch die Flächen, die die Bildschirm-Flucht aus 006/007 sperrt.
   - Sie läuft nur per CSS-Animation oder `requestAnimationFrame` und hält an, solange sich nichts bewegt.
@@ -79,3 +79,6 @@ Auf dem Ladebalken läuft eine kleine Szene. Ein Innocent läuft an der Spitze d
 - Die Pointe aus R3 (Innocent dreht sich um, eins der Enden) kommt bei 90 % statt 100 %, weil der echte Balken im Spiel höchstens 93 % zeigt.
 - Sprüche, Restzeit und Pointen-Text stehen in einer Zeile unter dem Balken, die Figuren laufen in einer eigenen Spur darüber. Kartenname und Prozentzeile rücken dafür höchstens etwa 1 vh nach oben.
 - Umfang laut Plan etwa 900 Zeilen: Stufe L, Review Opus high.
+- Die Figuren stehen direkt auf dem Balken, nie links von seinem Anfang (x ≥ 0).
+- Beim Start steht der Traitor bei 0, der Innocent mit Abstand davor; beide sind ab dem ersten Bild sichtbar und laufen beim Laden nicht herein.
+- Kein Kuchen mehr: Das Ende „kuchen“ entfällt, dafür kommt „pfeifen“ (Banane, Winken, Pfeifen).
