@@ -2,7 +2,7 @@
 
 **Branch**: `008-balkenszene`
 **Angelegt**: 2026-12-12
-**Umfang**: Stufe M (obere Grenze, Review Opus). Geschätzt etwa 450 Zeilen mit den Ereignissen aus R6, vorher 200 Zeilen in einer Schicht (Seite, SVG und CSS), davon etwa 60 Tests. Kein Risikomerkmal.
+**Umfang**: Stufe L (hochgestuft 2026-12-14, Plan etwa 900 Zeilen, Review Opus high). Geschätzt etwa 450 Zeilen mit den Ereignissen aus R6, vorher 200 Zeilen in einer Schicht (Seite, SVG und CSS), davon etwa 60 Tests. Kein Risikomerkmal.
 **Reihenfolge**: Die Umsetzung kommt nach 007 und nach Paket S von 005, weil alle dieselben Dateien unter `site/` ändern.
 
 **Auslöser**: Leon hat am 2026-12-12 diese Idee aus der Liste gewählt.
@@ -76,6 +76,6 @@ Auf dem Ladebalken läuft eine kleine Szene. Ein Innocent läuft an der Spitze d
 
 ## Entscheidungen Leon (2026-12-14)
 
-- Die Pointe (Innocent dreht sich um, Traitor sticht) kommt bei 90 % statt 100 %, weil der echte Balken im Spiel höchstens 93 % zeigt.
+- Die Pointe aus R3 (Innocent dreht sich um, eins der Enden) kommt bei 90 % statt 100 %, weil der echte Balken im Spiel höchstens 93 % zeigt.
 - Sprüche, Restzeit und Pointen-Text stehen in einer Zeile unter dem Balken, die Figuren laufen in einer eigenen Spur darüber. Kartenname und Prozentzeile rücken dafür höchstens etwa 1 vh nach oben.
 - Umfang laut Plan etwa 900 Zeilen: Stufe L, Review Opus high.
