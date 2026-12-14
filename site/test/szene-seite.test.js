@@ -36,7 +36,7 @@ test("cache version 021 on all five files, no 020 left", function () {
 
 test("the scene track, the say line and the piece exist in the order of the plan", function () {
   var prog = slice('<div class="prog">', '<div class="side"');
-  var order = ['class="top"', 'id="scene"', 'class="barwrap"', 'class="track"', 'id="fill"', 'id="piece"', 'id="sceneSay"']
+  var order = ['id="scene"', 'class="barwrap"', 'class="track"', 'id="fill"', 'id="piece"', 'id="sceneSay"', 'class="top"', 'id="pct"', 'class="stat"']
     .map(function (s) { return prog.indexOf(s); });
   order.forEach(function (pos, i) { assert.ok(pos >= 0, "missing " + i); });
   for (var i = 1; i < order.length; i++) assert.ok(order[i] > order[i - 1], "order at " + i);
