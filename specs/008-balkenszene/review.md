@@ -60,3 +60,31 @@ Geprüft: `git diff main...HEAD -- site/` (Stand `aa9ecea`), Spec, Plan, Aufgabe
 ## Urteil
 
 Mergebar nach Behebung von B1 bis B3.
+
+## Behebung (Branch 008-c-leon, 2026-12-14)
+
+Rot vor der Korrektur wurde je Befund gesehen; Commits siehe `git log`.
+
+- **B1 behoben in 3c3e7c7.** Beim Übergang `pause → run` zählt der Runner `dt = 0`. Test: `balkenszene.test.js` „B1: a troll pause is not event time …“ (rot: nach 8 s Pause `done` statt `down`); dazu `szene-verhalten.test.js` „the troll pause stops the frame loop …“ (in der Wegwerfkopie ohne die Korrektur rot). Der alte Test „troll: busy … pauses“ erwartet jetzt 500 ms statt 600 ms Ereigniszeit.
+- **B2 behoben in 30f3aa4.** `@keyframes piecefall` auf `.piece` in `ph-fall`, Endzustand in `ph-walk` ohne Übergang. Test: `szene-seite.test.js` „B2: the piece falls as a keyframe animation …“ (rot). Gemessen in headless Chrome, stumm, 1920×1080, `event=schnitt&pct=40`, je Bild: 850 ms Deckkraft 1,00 / Lage 0 px; 982 ms 0,97 / 0,8 px; 1250 ms 0,73 / 8,8 px, 4,9°; 1516 ms 0,32 / 22 px; 1583 ms 0,20 / 26 px; ab `ph-walk` 0 / 32,4 px, 18°. Zwölf Bilder in 0,8 s.
+- **B3 behoben in 1f689cf.** Neue Datei `szene-verhalten.test.js` mit Ersatz-DOM, Uhr und Warteschlangen für rAF und Zeitgeber: Bildschleife bis `done` (danach kein Bild mehr, Klassen, Füllung und Stück weg), Troll-Pause (`ph-pause`, danach weiter bei `ph-down`, am Ende kein Bild), Demo-Neustart (höchstens eine Bildschleife). Die Regex-Prüfung in `szene-seite.test.js` bleibt zusätzlich.
+- **B4 behoben in 30f3aa4.** Beine laufen nur in `walk` und Ereignisphasen, `ph-pause` hält sie an. Test: `szene-seite.test.js` „B4: the legs only run …“ (rot).
+- **B5 behoben in 3c3e7c7.** `renderBar` gibt die Figurbreite in Prozent (`figPct`) an den Runner; der Schnitt liegt bei `p − figPct − Lücke`. Test: `balkenszene.test.js` „B5: the cut sits at the tip of the traitor …“ (rot).
+- **B6 behoben in diesem Commit.** Messtabelle unten.
+- **B7 behoben in 1f689cf.** `szene-verhalten.test.js` „B7“: im Spiel (`ingame=1`) ohne Ereignis (`Math.random` = 0,99) kein einziges Bild, mit Ereignis (`Math.random` = 0) Bilder nur bis `done`. Abweichung: nicht in `ingame.test.js`, sondern im neuen Gerüst, weil dort die Uhr steuerbar ist.
+
+### Messtabelle A4 (aus `008-vorschau/messung.txt`, gekürzt)
+
+Gemessen wurden 1920×1080, 1280×720 und 1366×768, je alle sieben Ereignisse, `pct-0/40/90/100`, die Enden und `ingame`. In allen Zeilen: Versatz von Prozentzeile und Kartenname −1,00 vh (zulässig war höchstens 1 vh), Abstand unten 31 px bei 1080p, 20 px bei 720p, 22 px bei 768p, Füllung links der rechten Spalte (z. B. 1920: 653 < 1382), keine Überlappung (`bad=-`). Das Abschneiden der Spruchzeile (`scrollWidth ≤ clientWidth`) hat das Review nachgemessen: kein Spruch gekürzt. Diese Zeilen gelten für das Layout vor der Umstellung von 2026-12-14 und vor „pfeifen“.
+
+### Layout vom 2026-12-14 (Figuren, Balken, Spruchzeile, dann Prozent und Status)
+
+Commit 285104b, Test `szene-seite.test.js` „the scene track, the say line … order“ (rot vorher). Gemessen headless, stumm, Bilder in `D:\Caches\runs\gmod_ttt_loadingscreen\008-vorschau\layout2\`:
+
+| Größe | Kartenname oben/unten (vh) | Abstand unten | Block rechts / `.side` links | Figuren | Spruchzeile |
+| --- | --- | --- | --- | --- | --- |
+| 1920×1080 | 60,0 / 74,6 (vorher 60,7 / 75,4) | 3 vh | 1210 / 1382, keine Überlappung | auf dem Balken, nicht abgeschnitten | nicht gekürzt |
+| 1280×720 | 59,7 / 74,3 (60,5 / 75,1) | 3 vh | 806 / 922 | ok | ok |
+| 1366×768 | 59,8 / 74,5 (60,6 / 75,2) | 3 vh | 861 / 984 | ok | ok |
+| 2560×1080 | 51,6 / 71,1 (53,1 / 72,6) | 3 vh | 1613 / 1843 | ok | ok |
+| 5120×1440 | 36,3 / 65,5 (37,7 / 67,0) | 3 vh | 3226 / 3686 | ok | ok |
