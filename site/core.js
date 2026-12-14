@@ -537,8 +537,8 @@ var Core = (function () {
         name: r.name,
         group: roleGroup(team),
         rank: baseRank(r.name, order),
-        key: foldLabel(roleLabel(r, lang)),
-        label: roleLabel(r, lang),
+        key: foldLabel(roleLabel(r, "en")),
+        label: roleLabel(r, "en"), // Leon 2026-12-14: role names always in English
         bg: "rgb(" + r.color[0] + ", " + r.color[1] + ", " + r.color[2] + ")",
         fg: roleTextColor(r.color)
       });

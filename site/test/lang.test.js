@@ -108,10 +108,10 @@ test("the CSS start image .bg-a matches the first background entry", function ()
 test("spec 005: texts of the roles card in both languages", function () {
   assert.strictEqual(LANG.de.roles_title, "Modus und Rollen");
   assert.strictEqual(LANG.en.roles_title, "Mode and roles");
-  assert.strictEqual(LANG.de.roles_group_innocents, "Unschuldige");
+  assert.strictEqual(LANG.de.roles_group_innocents, "Innocents");
   assert.strictEqual(LANG.en.roles_group_innocents, "Innocents");
-  assert.strictEqual(LANG.de.roles_group_traitors, "Verräter");
+  assert.strictEqual(LANG.de.roles_group_traitors, "Traitors");
   assert.strictEqual(LANG.en.roles_group_traitors, "Traitors");
-  assert.strictEqual(LANG.de.roles_group_others, "Andere");
+  assert.strictEqual(LANG.de.roles_group_others, "Others");
   assert.strictEqual(LANG.en.roles_group_others, "Others");
 });

@@ -137,7 +137,8 @@ test("rolesView: a role has name, label, background and text colour", function (
   assert.deepStrictEqual(v.groups[0].roles[0], { name: "innocent", label: "Innocent", bg: "rgb(80, 173, 59)", fg: "#000" });
   assert.deepStrictEqual(v.groups[1].roles[0], { name: "traitor", label: "Traitor", bg: "rgb(209, 43, 39)", fg: "#fff" });
   var d = Core.rolesView(SAMPLE, "de", BASE);
-  assert.strictEqual(d.groups[0].roles[1].label, "Detektiv");
+  assert.strictEqual(d.groups[0].roles[1].label, "Detective", "Leon 2026-12-14: role names always in English");
+  assert.strictEqual(Core.rolesView({ mode: "TTT2", roles: [role("pirate", "pirates", [1, 2, 3], "Pirat")] }, "de", BASE).groups[0].roles[0].label, "Pirate", "without an English name the technical name, never the German one");
 });
 
 test("rolesView: empty groups are dropped", function () {
@@ -151,9 +152,9 @@ test("rolesView: after the base roles by label, folded (umlauts like their base 
   var v = Core.rolesView({
     mode: "TTT2",
     roles: [
-      role("vampire", "innocents", null, "Vampir", "Vampire"),
-      role("deserter", "innocents", null, "Überläufer", "Deserter"),
-      role("zed", "innocents", null, "Ärztin", "Medic"),
+      role("vampire", "innocents", null, "Vampire", "Vampir"),
+      role("deserter", "innocents", null, "Deserter", "Überläufer"),
+      role("zed", "innocents", null, "Medic", "Ärztin"),
       role("sheriff", "innocents", null, "Sheriff", "Sheriff"),
       role("a_second", "innocents", null, "Sheriff", "Sheriff"),
       role("lower", "innocents", null, "sheriff", "sheriff")
@@ -165,7 +166,7 @@ test("rolesView: after the base roles by label, folded (umlauts like their base 
 test("rolesView: ß sorts as ss", function () {
   var v = Core.rolesView({
     mode: "TTT2",
-    roles: [role("a", "traitors", null, "Strasse"), role("b", "traitors", null, "Straße"), role("c", "traitors", null, "Strand")]
+    roles: [role("a", "traitors", null, null, "Strasse"), role("b", "traitors", null, null, "Straße"), role("c", "traitors", null, null, "Strand")]
   }, "de", BASE);
   assert.deepStrictEqual(names(v.groups[0]), ["c", "a", "b"], "Strand before Strasse = Straße (tie by name)");
 });
@@ -215,7 +216,7 @@ test("rolesView: the colour can only reach the page as three checked numbers", f
 test("rolesView: doubled names, the first counts; at most 64 roles", function () {
   var v = Core.rolesView({
     mode: "TTT2",
-    roles: [role("same", "innocents", [1, 1, 1], "Erster"), role("same", "traitors", [2, 2, 2], "Zweiter")]
+    roles: [role("same", "innocents", [1, 1, 1], null, "Erster"), role("same", "traitors", [2, 2, 2], null, "Zweiter")]
   }, "de", BASE);
   assert.strictEqual(v.groups.length, 1);
   assert.strictEqual(v.groups[0].roles[0].label, "Erster");
@@ -308,4 +309,14 @@ test("fitPills: never more than there are, never negative, +x counted from the r
     }
   }
   assert.ok(Core.fitPills(widths, 220, 2, 28) > Core.fitPills(widths, 220, 1, 28), "a second row shows more");
+});
+
+test("Leon 2026-12-14: the team headings are English on the German page too", function () {
+  var src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "lang.js"), "utf8");
+  ["Innocents", "Traitors", "Others"].forEach(function (word) {
+    var key = "roles_group_" + word.toLowerCase() + ": ";
+    var hits = src.split(key).length - 1;
+    assert.strictEqual(hits, 2, key + "in de and en");
+    assert.strictEqual(src.split(key + "\"" + word + "\"").length - 1, 2, word + " in both languages");
+  });
 });

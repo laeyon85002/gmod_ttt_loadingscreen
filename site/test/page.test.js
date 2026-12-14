@@ -8,9 +8,9 @@ var html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 
 test("script and stylesheet links carry the version suffix", function () {
   ["config.js", "lang.js", "core.js", "app.js"].forEach(function (f) {
-    assert.ok(new RegExp('<script src="' + f.replace(".", "\\.") + '\\?v=019"></script>').test(html), f);
+    assert.ok(new RegExp('<script src="' + f.replace(".", "\\.") + '\\?v=020"></script>').test(html), f);
   });
-  assert.ok(/<link rel="stylesheet" href="style\.css\?v=019">/.test(html));
+  assert.ok(/<link rel="stylesheet" href="style\.css\?v=020">/.test(html));
 });
 
 test("the team card and the meta line are gone, the new cards exist in order", function () {
