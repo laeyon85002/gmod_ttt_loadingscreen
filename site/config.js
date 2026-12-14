@@ -126,6 +126,33 @@ var CONFIG = {
     fleeReturnMs: 4000,
     muteMs: 2000
   },
+  // Mini scene on the loading bar (spec 008). Times in ms, positions in percent of the bar width: idleMs = standstill until
+  // somebody looks around, walkMs = how long the walk lasts after a change, punchAt = real progress of the punch line
+  // (the real bar never reaches 100, in the game it stops at 93), gapMax/gapMin = gap between the figures at 0 and 100 %.
+  scene: {
+    idleMs: 3000,
+    walkMs: 700,
+    punchAt: 90,
+    gapMax: 12,
+    gapMin: 3
+  },
+  // Bar events (spec 008): chance per load = min(max, base + step * n), n = loads since the last event.
+  // says: how many sayings each event has (lang.js, event_<name>_says); restzeit: the number of parts of each sequence.
+  events: {
+    base: 0.1,
+    step: 0.15,
+    max: 0.9,
+    storageKey: "loadingscreen.events",
+    says: {
+      rueckwaerts: 4,
+      rueckschlag: 4,
+      falschesende: 4,
+      ueberlauf: 4,
+      restzeit: [4, 3, 4, 3],
+      schnitt: 4,
+      stolpern: 4
+    }
+  },
   // Waiting music: damping times the GMod music volume, fadeMs for switching on and off. Credits: audio/CREDITS.md.
   music: {
     damping: 0.3,
