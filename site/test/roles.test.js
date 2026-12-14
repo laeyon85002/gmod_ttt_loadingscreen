@@ -38,6 +38,26 @@ test("roleLabel takes the name of the page language, else the readable internal 
   assert.strictEqual(Core.roleLabel({ name: "pirate_captain" }, "en"), "Pirate Captain");
 });
 
+test("S3: a name of underscores only never gives an empty pill, the raw name is shown", function () {
+  assert.strictEqual(Core.roleLabel({ name: "_" }, "en"), "_");
+  assert.strictEqual(Core.roleLabel({ name: "__" }, "de"), "__");
+  var v = Core.rolesView({ mode: "TTT2", roles: [role("_", "innocents", [1, 2, 3])] }, "en", BASE);
+  assert.strictEqual(v.groups[0].roles[0].label, "_");
+});
+
+test("S4: the roles are sorted first and cut to 64 after that, so a base role late in the list stays", function () {
+  var list = [];
+  for (var i = 0; i < 70; i++) list.push(role("r" + i, "innocents"));
+  list.push(role("innocent", "innocents"));
+  list.push(role("traitor", "traitors"));
+  var v = Core.rolesView({ mode: "TTT2", roles: list }, "en", BASE);
+  var total = 0;
+  v.groups.forEach(function (g) { total += g.roles.length; });
+  assert.strictEqual(total, 64);
+  assert.strictEqual(v.groups[0].roles[0].name, "innocent");
+  assert.strictEqual(v.groups[1].roles[0].name, "traitor");
+});
+
 test("roleGroup: innocents and traitors, everything else is others", function () {
   assert.strictEqual(Core.roleGroup("innocents"), "innocents");
   assert.strictEqual(Core.roleGroup("traitors"), "traitors");
@@ -262,8 +282,9 @@ test("fitPills: a pill wider than the row takes a row alone", function () {
   assert.strictEqual(Core.fitPills([40, 150, 40], 100, 2, 30), 1, "40 | 150 | 40 needs three rows; the first pill and +x share row 1");
 });
 
-test("fitPills: tolerance of half a pixel", function () {
-  assert.strictEqual(Core.fitPills([50.2, 50.2], 100, 1, 30), 2, "sum = row + 0.4 fits");
+test("fitPills: tolerance of 0.05 pixel (S2)", function () {
+  assert.strictEqual(Core.fitPills([50.02, 50.02], 100, 1, 30), 2, "sum = row + 0.04 fits");
+  assert.strictEqual(Core.fitPills([50.2, 50.2], 100, 1, 30), 1, "sum = row + 0.4 does not fit any more: one pill and +x");
   assert.strictEqual(Core.fitPills([50.3, 50.3], 100, 1, 30), 1, "sum = row + 0.6 does not fit: one pill and +x");
   assert.strictEqual(Core.fitPills([50.3, 50.3], 100, 2, 30), 2, "in two rows both fit");
 });

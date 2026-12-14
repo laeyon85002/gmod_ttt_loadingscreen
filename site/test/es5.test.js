@@ -43,7 +43,7 @@ test("style.css avoids inset and aspect-ratio", function () {
   assert.ok(!/:(is|where)\(/.test(css));
 });
 
-test("app.js never assigns innerHTML", function () {
+test("app.js never assigns innerHTML, outerHTML or insertAdjacentHTML", function () {
   var code = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  assert.ok(!/innerHTML/.test(code));
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML/.test(code));
 });

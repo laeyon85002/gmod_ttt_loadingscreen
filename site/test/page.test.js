@@ -49,7 +49,7 @@ test("the sound pill is a box in the flow, not absolutely placed", function () {
 test("spec 005: the roles card sits right below the server tile with heading, mode pill and group container", function () {
   var card = html.match(/<div class="card roles hide" id="rolesCard">[\s\S]*?<div id="roleGroups"><\/div>\s*<\/div>/);
   assert.ok(card, "card markup");
-  assert.ok(/<h3><span data-i18n="roles_title"><\/span><span class="modepill hide" id="modePill"><\/span><\/h3>/.test(card[0]));
+  assert.ok(/<h3><span data-i18n="roles_title"><\/span><span class="rolehead"><span class="modepill hide" id="modePill"><\/span><span class="rolepill more hide" id="roleMore"><\/span><\/span><\/h3>/.test(card[0]));
   var side = html.slice(html.indexOf('id="side"'));
   var ids = side.match(/<div class="card[^"]*" id="\w+"/g).map(function (m) { return /id="(\w+)"/.exec(m)[1]; });
   assert.deepStrictEqual(ids, ["brandCard", "rolesCard", "meCard", "onlineCard", "factCard", "sayingCard"]);
@@ -58,7 +58,7 @@ test("spec 005: the roles card sits right below the server tile with heading, mo
 
 test("spec 005: the page writes role texts with textContent only and measures with getBoundingClientRect", function () {
   var app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
-  assert.ok(!/innerHTML/.test(app));
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML/.test(app));
   var start = app.indexOf("function renderRoles(");
   assert.ok(start > 0, "renderRoles exists");
   var body = app.slice(start, app.indexOf("\n  }\n", start));
@@ -70,16 +70,20 @@ test("spec 005: the page writes role texts with textContent only and measures wi
   assert.ok(/\/v1\/roles/.test(app), "the roles are fetched from /v1/roles");
 });
 
-test("spec 005: layout draws the roles first with one row, the second row only while the column fits", function () {
+test("spec 005 S1: layout lets Core.planColumn decide, the online list first, the roles tile folds up", function () {
   var app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
   var start = app.indexOf("function layout()");
   var body = app.slice(start, app.indexOf("\n  }\n", start));
-  var one = body.indexOf("renderRoles(1)");
-  var online = body.indexOf("renderOnline()");
-  var two = body.indexOf("renderRoles(2)");
-  assert.ok(one > 0 && online > one && two > online, "renderRoles(1), renderOnline(), then renderRoles(2)");
-  assert.ok(/columnFits\(\)/.test(body.slice(two)), "columnFits decides about the second row");
-  assert.ok(body.slice(two).indexOf("renderRoles(1)") > 0, "back to one row when it does not fit");
+  assert.ok(/Core\.planColumn\(/.test(body), "the plan is the pure function");
+  assert.ok(/renderRoles\(/.test(body) && /renderOnlineRows\(/.test(body));
+  assert.ok(!/renderRoles\(1\)[\s\S]*renderOnlineRows\([^)]*\)[\s\S]*renderRoles\(2\)/.test(body), "no more roles first with a fixed one/two rows");
+  assert.ok(/columnFits\(\)/.test(body), "columnFits decides about every plan step");
+});
+
+test("spec 005 S5: the pills have a thin light rim so dark colours stay visible on the dark card", function () {
+  var css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  var rule = css.match(/\.rolepill \{[^}]*\}/)[0];
+  assert.ok(/box-shadow: inset 0 0 0 1px rgba\(255, 255, 255, \.18\)/.test(rule));
 });
 
 test("spec 005: the role pills and the groups have their CSS", function () {

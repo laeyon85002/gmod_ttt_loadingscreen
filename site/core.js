@@ -454,6 +454,7 @@ var Core = (function () {
 
   var ROLE_NAME_RE = /^[a-z0-9_]{1,32}$/;
   var ROLE_MAX = 64;
+  var ROLE_SCAN = 512; // roles read at most, so a broken answer stays small; the 64 shown are cut after sorting
   var MODE_MAX = 16;
   var ROLE_GROUPS = ["innocents", "traitors", "others"];
 
@@ -470,7 +471,9 @@ var Core = (function () {
   // The name in the page language; without one the readable internal name.
   function roleLabel(role, lang) {
     var text = role && typeof role[lang] === "string" ? trim(role[lang]) : "";
-    return text ? text : humanizeRole(role ? role.name : "");
+    if (text) return text;
+    var name = role ? role.name : "";
+    return humanizeRole(name) || String(name);
   }
 
   function roleGroup(team) {
@@ -524,7 +527,7 @@ var Core = (function () {
     var order = isList(base) ? base : [];
     var seen = {};
     var found = [];
-    for (var i = 0; i < data.roles.length && found.length < ROLE_MAX; i++) {
+    for (var i = 0; i < data.roles.length && found.length < ROLE_SCAN; i++) {
       var r = data.roles[i];
       if (!isObject(r) || typeof r.name !== "string" || !ROLE_NAME_RE.test(r.name) || !isColor(r.color)) continue;
       if (Object.prototype.hasOwnProperty.call(seen, r.name)) continue;
@@ -545,6 +548,7 @@ var Core = (function () {
       if (a.key !== b.key) return a.key < b.key ? -1 : 1;
       return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
     });
+    if (found.length > ROLE_MAX) found.length = ROLE_MAX;
     var groups = [];
     for (var g = 0; g < ROLE_GROUPS.length; g++) {
       var roles = [];
@@ -560,14 +564,14 @@ var Core = (function () {
 
   // How many pills of a group are shown (the rest becomes the "+x" pill). widths: outer width of every pill with its margin,
   // rowWidth: width of the pill column, rows: rows allowed, moreWidth: outer width of the "+x" pill. A row counts as full
-  // at rowWidth + 0.5 (the measure is not rounded); a pill wider than the row takes a row for itself.
+  // at rowWidth + 0.05 (the measure is not rounded); a pill wider than the row takes a row for itself.
   function fitPills(widths, rowWidth, rows, moreWidth) {
     if (!(rowWidth > 0) || !(rows >= 1) || !widths.length) return 0;
     function rowsNeeded(list) {
       var used = 1;
       var sum = 0;
       for (var i = 0; i < list.length; i++) {
-        if (sum > 0 && sum + list[i] > rowWidth + 0.5) {
+        if (sum > 0 && sum + list[i] > rowWidth + 0.05) {
           used++;
           sum = 0;
         }
@@ -580,6 +584,25 @@ var Core = (function () {
       if (rowsNeeded(widths.slice(0, k).concat([moreWidth])) <= rows) return k;
     }
     return 0;
+  }
+
+  // Plan of the right column (S1, spec 005): the online list comes first and keeps at least one row, the roles tile folds up
+  // to its heading when the room is short, and gets as many pill rows as fit in what the online list leaves.
+  // fits(roleRows, onlineRows) says whether the column fits: roleRows 0 = folded (heading and "+x"), -1 = tile hidden.
+  // Returns { roleRows, onlineRows }; the tile is hidden only when the online list cannot keep a row beside the heading.
+  function planColumn(fits, onlineWanted, roleRowsMax) {
+    var wanted = onlineWanted >= 1 ? Math.floor(onlineWanted) : 0;
+    var top = roleRowsMax >= 1 ? Math.floor(roleRowsMax) : 0;
+    var online = wanted;
+    while (online >= 1 && !fits(0, online)) online--;
+    if (online < 1 && !(wanted < 1 && fits(0, 0))) {
+      online = wanted;
+      while (online >= 1 && !fits(-1, online)) online--;
+      return { roleRows: -1, onlineRows: online };
+    }
+    var rows = 0;
+    while (rows < top && fits(rows + 1, online)) rows++;
+    return { roleRows: rows, onlineRows: online };
   }
 
   // Random order in rounds: every index once per round, never the same index twice in a row.
@@ -1804,6 +1827,7 @@ var Core = (function () {
     roleTextColor: roleTextColor,
     rolesView: rolesView,
     fitPills: fitPills,
+    planColumn: planColumn,
     createShuffle: createShuffle,
     pickTrack: pickTrack,
     musicVolume: musicVolume,

@@ -1086,9 +1086,11 @@
   // Draws the mode pill and one row per group with all role pills, measures them (everything by getBoundingClientRect, so
   // pills and row are rounded alike) and cuts each group to `rows` rows with a "+x" pill whose tooltip names the rest.
   // Returns whether any group was cut. Texts only by textContent, colours only as the checked numbers of Core.rolesView.
+  var ROLE_ROWS_MAX = 8;
+
   function renderRoles(rows) {
     var view = Core.rolesView(state.roles, lang, CONFIG.roleBase);
-    if (!view) {
+    if (!view || rows < 0) {
       show("rolesCard", false);
       return false;
     }
@@ -1097,6 +1099,19 @@
     show("modePill", view.mode !== null);
     var box = $("roleGroups");
     box.textContent = "";
+    // rows 0: folded up to the heading, "+x" counts every role, the tooltip names them.
+    var foldedMore = $("roleMore");
+    show("roleMore", rows === 0);
+    show("roleGroups", rows > 0);
+    if (rows === 0) {
+      var all = [];
+      for (var fg = 0; fg < view.groups.length; fg++) {
+        for (var fr = 0; fr < view.groups[fg].roles.length; fr++) all.push(view.groups[fg].roles[fr].label);
+      }
+      foldedMore.textContent = "+" + all.length;
+      foldedMore.setAttribute("title", all.join(", "));
+      return true;
+    }
     var cut = false;
     var margin = 0;
     for (var g = 0; g < view.groups.length; g++) {
@@ -1197,22 +1212,21 @@
 
   // Shows as many rows as fit below the other cards; the last place becomes "+N more". When not even one
   // row fits, the card disappears.
-  function renderOnline() {
+  // Rows the online list would like (all players in the demanded rows), 0 without a list.
+  function onlineWanted() {
     var first = Core.onlineView(state.online, CONFIG.onlineMax);
-    if (!first) {
+    return first ? Core.onlineRows(first.tiles.length + first.more, CONFIG.onlineMax) : 0;
+  }
+
+  // Draws the online list with exactly `rows` rows; 0 hides the card.
+  function renderOnlineRows(rows) {
+    var view = rows >= 1 ? Core.onlineView(state.online, rows) : null;
+    if (!view) {
       show("onlineCard", false);
       return;
     }
-    var rows = Core.onlineRows(first.tiles.length + first.more, CONFIG.onlineMax);
     show("onlineCard", true);
-    while (rows >= 1) {
-      var view = Core.onlineView(state.online, rows);
-      if (!view) break;
-      drawOnline(view);
-      if (columnFits()) return;
-      rows--;
-    }
-    show("onlineCard", false);
+    drawOnline(view);
   }
 
   // Fixes the height of the changing cards, then fits the online list. Called whenever something changes.
@@ -1222,14 +1236,15 @@
     var texts = factList.texts();
     var factIdx = 0;
     if ((" " + $("factCard").className + " ").indexOf(" hide ") === -1 && texts.length) factIdx = fixHeight($("fact"), texts);
-    // The roles come first with one row per group, then the online list is cut as before; a second row of pills is only
-    // tried afterwards and kept only while the whole column still fits, so it never takes a row from the online list.
-    var cut = renderRoles(1);
-    renderOnline();
-    if (cut) {
-      renderRoles(2);
-      if (!columnFits()) renderRoles(1);
-    }
+    // The online list comes first and keeps at least one row; the roles tile folds up to its heading ("+x") when the room is
+    // short and gets as many pill rows as fit in what is left (Core.planColumn, spec 005 S1).
+    var plan = Core.planColumn(function (roleRows, onlineRows) {
+      renderRoles(roleRows);
+      renderOnlineRows(onlineRows);
+      return columnFits();
+    }, onlineWanted(), ROLE_ROWS_MAX);
+    renderRoles(plan.roleRows);
+    renderOnlineRows(plan.onlineRows);
     if (pin) {
       sayings.pin(sayIdx);
       factList.pin(factIdx);

@@ -128,11 +128,13 @@ h3 span + span { color: #a9a2c4; letter-spacing: .05em; text-transform: none; }
 /* Mode and roles tile (spec 005, variant B): heading with the mode pill, then one row per group: the group name left in a fixed
    width, the role pills right. Pill and text colour are set by app.js (opaque, black or white text by contrast). No flex gap. */
 h3 .modepill { font-size: .7vw; font-weight: 700; letter-spacing: 0; text-transform: none; color: #fff; padding: .3vh .75vw; border-radius: 999px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(157, 108, 240, .28); }
+.rolehead { display: flex; align-items: center; }
+h3 .rolepill.more { margin: 0 0 0 .35vw; letter-spacing: 0; text-transform: none; }
 .rolegrp { display: flex; align-items: flex-start; }
 .rolegrp + .rolegrp { margin-top: .6vh; }
 .grpname { flex: none; width: 5.2vw; font-size: .65vw; font-weight: 600; color: #a9a2c4; padding-top: .35vh; white-space: nowrap; }
 .rolelist { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; }
-.rolepill { display: inline-block; font-size: .7vw; font-weight: 600; line-height: 1.3; padding: .3vh .65vw; margin: 0 .35vw .5vh 0; border-radius: 999px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.rolepill { display: inline-block; font-size: .7vw; font-weight: 600; line-height: 1.3; padding: .3vh .65vw; margin: 0 .35vw .5vh 0; border-radius: 999px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
 .rolepill.more { background: #2c3158; color: #c3a6ff; cursor: default; }
 
 .me { display: flex; align-items: center; }
