@@ -43,7 +43,7 @@ body { font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #eef; backgr
 .fig { position: absolute; left: 0; bottom: 0; height: 100%; width: calc(var(--fig) * .75); transition: transform .7s linear; }
 .fig.det { visibility: hidden; transition: transform 1.8s linear; }
 .fig svg { display: block; overflow: visible; transition: transform .3s; }
-.banana, .wave, .cake, .note, .tape { display: none; }
+.banana, .wave, .note, .tape { display: none; }
 .wave, .arm { transform-box: fill-box; transform-origin: 50% 100%; }
 
 /* Walking frames: two poses with steps(), paused whenever nothing moves. */
@@ -61,9 +61,9 @@ body { font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #eef; backgr
 .scene.look-pfeifen .note { display: block; animation: hop .5s steps(2) infinite; }
 .scene.look-pfeifen .knife, .scene.look-messer .knife { display: none; }
 
-/* Punchline at 90 %: the traitor only cut cake, the innocent has a banana, or both wave. */
-.scene.punch.end-kuchen .knife { display: none; }
-.scene.punch.end-kuchen .cake { display: block; }
+/* Punchline at 90 %: the traitor whistles innocently, the innocent has a banana, or both wave. */
+.scene.punch.end-pfeifen .knife { display: none; }
+.scene.punch.end-pfeifen .note { display: block; animation: hop .5s steps(2) infinite; }
 .scene.punch.end-banane .banana { display: block; }
 .scene.punch.end-banane .trai svg { transform: translateX(-160%) scaleX(-1); transition: transform 1.6s ease-in; }
 .scene.punch.end-winken .wave { display: block; animation: flap .5s steps(2) infinite; }

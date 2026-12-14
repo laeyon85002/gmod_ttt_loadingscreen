@@ -11,7 +11,7 @@ var S = CONFIG.scene;
 
 test("config has the scene defaults", function () {
   assert.deepStrictEqual(S, { idleMs: 3000, walkMs: 700, punchAt: 90, gapMax: 12, gapMin: 3 });
-  assert.deepStrictEqual(Core.SCENE_ENDS, ["kuchen", "banane", "winken"]);
+  assert.deepStrictEqual(Core.SCENE_ENDS, ["pfeifen", "banane", "winken"]);
 });
 
 test("sceneGap falls strictly from gapMax to gapMin", function () {
@@ -25,37 +25,58 @@ test("sceneGap falls strictly from gapMax to gapMin", function () {
   }
 });
 
-test("sceneLayout keeps everybody in the bar", function () {
+test("sceneLayout keeps everybody on the bar, never left of its start", function () {
   [0, 1, 40, 90, 100].forEach(function (p) {
-    [[300, 24], [1200, 48], [1200, 24]].forEach(function (wf) {
+    [[300, 24], [1200, 48], [1200, 24], [1920, 44]].forEach(function (wf) {
       var width = wf[0];
       var figW = wf[1];
       var l = Core.sceneLayout({ p: p, width: width, figW: figW, cfg: S, cut: null });
-      var tip = p / 100 * width;
-      assert.ok(l.inno >= 0 && l.inno <= width - figW);
-      if (tip >= figW) assert.ok(Math.abs(l.inno + figW - tip) < 1e-9, "tip p " + p);
-      if (l.traiShown) {
-        assert.ok(l.trai >= 0);
-        assert.ok(l.trai + figW <= l.inno + 1e-9);
-      }
+      assert.ok(l.inno >= 0 && l.inno <= width - figW + 1e-9);
+      assert.ok(l.trai >= 0, "trai >= 0 at p " + p);
+      assert.ok(l.trai + figW <= l.inno + 1e-9, "no overlap at p " + p);
+      assert.strictEqual(l.traiShown, true);
       assert.strictEqual(l.det, null);
     });
   });
-  assert.strictEqual(Core.sceneLayout({ p: 0, width: 1200, figW: 48, cfg: S, cut: null }).traiShown, false);
-  assert.strictEqual(Core.sceneLayout({ p: 100, width: 1200, figW: 48, cfg: S, cut: null }).traiShown, true);
+  var mid = Core.sceneLayout({ p: 50, width: 1200, figW: 48, cfg: S, cut: null });
+  assert.ok(Math.abs(mid.inno + 48 - 600) < 1e-9, "the innocent stands at the tip");
+});
+
+test("sceneLayout start: traitor at 0, innocent in front with the gap", function () {
+  var l = Core.sceneLayout({ p: 0, width: 1920, figW: 44, cfg: S, cut: null });
+  assert.strictEqual(l.trai, 0);
+  assert.ok(Math.abs(l.inno - (44 + S.gapMax / 100 * 1920)) < 1e-9);
+  assert.strictEqual(l.traiShown, true);
 });
 
 test("sceneLayout property loop", function () {
   var rnd = rig.lcg(3);
   for (var i = 0; i < 500; i++) {
-    var width = 100 + rnd() * 2000;
+    var width = 300 + rnd() * 2000;
     var figW = 10 + rnd() * 60;
     var p = rnd() * 100;
     var l = Core.sceneLayout({ p: p, width: width, figW: figW, cfg: S, cut: rnd() * 100 });
     assert.ok(l.inno >= 0 && l.inno <= width - figW + 1e-9);
     assert.ok(l.det >= 0 && l.det <= width - figW + 1e-9);
-    if (l.traiShown) assert.ok(l.trai >= 0 && l.trai + figW <= l.inno + 1e-9);
+    assert.ok(l.trai >= 0 && l.trai + figW <= l.inno + 1e-9);
   }
+});
+
+test("no cake any more: lang, html and css", function () {
+  var fs = require("node:fs");
+  var path = require("node:path");
+  ["lang.js", "index.html", "style.css"].forEach(function (f) {
+    var src = fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+    assert.ok(!/kuchen|cake/i.test(src), f + " still mentions cake");
+  });
+  ["de", "en"].forEach(function (l) {
+    assert.ok(LANG[l].scene_end_pfeifen, l + " scene_end_pfeifen");
+    assert.strictEqual(LANG[l].scene_end_kuchen, undefined);
+  });
+  assert.strictEqual(LANG.de.scene_end_pfeifen, "Der Traitor pfeift ein Liedchen. Völlig unverdächtig.");
+  assert.strictEqual(LANG.en.scene_end_pfeifen, "The traitor whistles a little tune. Totally unsuspicious.");
+  assert.strictEqual(LANG.de.event_schnitt_says[0], "Der Traitor wollte nur kurz etwas abschneiden. Leider war es der Ladebalken.");
+  assert.strictEqual(LANG.en.event_schnitt_says[0], "The traitor only wanted to cut something off. Sadly, it was the loading bar.");
 });
 
 test("sceneLayout det is clamped", function () {
@@ -123,7 +144,7 @@ test("scene: an event holds the punch until it is over", function () {
   assert.strictEqual(u.nextAt, null);
   u = s.update(200, { real: 92, eventOn: false });
   assert.strictEqual(u.state, "punch");
-  assert.strictEqual(u.end, "kuchen");
+  assert.strictEqual(u.end, "pfeifen");
 });
 
 test("scene: all three ends are reachable and forced end wins", function () {
@@ -132,7 +153,7 @@ test("scene: all three ends are reachable and forced end wins", function () {
     var s = scene({ rnd: rig.seq([r]) });
     seen[s.update(0, { real: 95, eventOn: false }).end] = true;
   });
-  assert.deepStrictEqual(Object.keys(seen).sort(), ["banane", "kuchen", "winken"]);
+  assert.deepStrictEqual(Object.keys(seen).sort(), ["banane", "pfeifen", "winken"]);
   var f = scene({ end: "winken", rnd: rig.seq([0]) });
   assert.strictEqual(f.update(0, { real: 95, eventOn: false }).end, "winken");
 });

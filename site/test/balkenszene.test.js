@@ -117,11 +117,11 @@ test("beginLoad with forced demo values", function () {
 
 test("sceneDemo only works with demo", function () {
   var empty = { event: "", end: "", pct: null, eventAt: null };
-  assert.deepStrictEqual(Core.sceneDemo(false, { event: "schnitt", ende: "kuchen", pct: "5", eventAt: "100" }), empty);
+  assert.deepStrictEqual(Core.sceneDemo(false, { event: "schnitt", ende: "pfeifen", pct: "5", eventAt: "100" }), empty);
   assert.deepStrictEqual(Core.sceneDemo(true, {}), empty);
   assert.deepStrictEqual(Core.sceneDemo(true, undefined), empty);
-  assert.deepStrictEqual(Core.sceneDemo(true, { event: "schnitt", ende: "kuchen", pct: "50", eventAt: "1200" }),
-    { event: "schnitt", end: "kuchen", pct: 50, eventAt: 1200 });
+  assert.deepStrictEqual(Core.sceneDemo(true, { event: "schnitt", ende: "pfeifen", pct: "50", eventAt: "1200" }),
+    { event: "schnitt", end: "pfeifen", pct: 50, eventAt: 1200 });
   assert.strictEqual(Core.sceneDemo(true, { event: "aus" }).event, "aus");
   assert.strictEqual(Core.sceneDemo(true, { event: "nope" }).event, "");
   assert.strictEqual(Core.sceneDemo(true, { ende: "nope" }).end, "");

@@ -967,6 +967,7 @@
   var scene = null;
   var lastScene = { state: "", look: "", end: "", nextAt: null };
   var lastViewState = "";
+  var scenePlaced = false; // the first placement of the figures happens without transition (nobody walks in on load)
   var sceneRaf = 0;
   var sceneTimer = 0;
   var lastNow = 0;
@@ -1005,6 +1006,11 @@
     return button !== null && button.barIdle() >= 0;
   }
 
+  function setFigTransition(sceneEl, value) {
+    var figs = sceneEl.querySelectorAll(".fig");
+    for (var i = 0; i < figs.length; i++) figs[i].style.transition = value;
+  }
+
   function moveFig(node, x) {
     node.style.transform = "translateX(" + Math.round(x * 10) / 10 + "px)";
   }
@@ -1029,7 +1035,7 @@
     var sceneEl = $("scene");
     sceneEl.className = full ? "scene" : sceneEl.className.replace(/\s*\b(event|ev-\S+|ph-\S+)/g, "");
     var inno = sceneEl.querySelector(".inno");
-    moveFig(sceneEl.querySelector(".det"), -inno.offsetWidth);
+    moveFig(sceneEl.querySelector(".det"), 0);
   }
 
   function sceneClasses(v, s) {
@@ -1072,10 +1078,16 @@
     var width = fill.parentNode.offsetWidth;
     if (figW > 0 && width > 0) {
       var lay = Core.sceneLayout({ p: Math.min(100, v.display), width: width, figW: figW, cfg: CONFIG.scene, cut: v.cut });
+      if (!scenePlaced) setFigTransition(sceneEl, "none");
       moveFig(inno, lay.inno);
       moveFig(trai, lay.trai);
       trai.style.visibility = lay.traiShown ? "" : "hidden";
-      moveFig(det, lay.det === null ? -figW : lay.det);
+      moveFig(det, lay.det === null ? 0 : lay.det);
+      if (!scenePlaced) {
+        scenePlaced = true;
+        void inno.offsetWidth;
+        setFigTransition(sceneEl, "");
+      }
     }
     if (v.state === "done" && lastViewState !== "done") resetBarScene(false);
     lastViewState = v.state;

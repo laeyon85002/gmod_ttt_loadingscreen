@@ -98,7 +98,7 @@ var LANG = {
       { prompt: "Wähle alle Bilder mit Brücken.", cells: ["🌉", "🏠", "🌁", "🌉", "🚗", "🌳", "🏰", "🌉", "🚢"], fail: "Leider falsch. Diese Brücke hast du gerade hinter dir verbrannt." },
       { prompt: "Wähle alle Bilder, auf denen kein Mensch zu sehen ist.", cells: ["🤖", "👽", "👻", "💀", "😀", "🤡", "👾", "🎃", "🐶"], fail: "Leider falsch. Ein echter Mensch hätte gezögert." },
       { prompt: "Wähle alle Bilder mit Musik.", cells: ["🎵", "🎸", "🎺", "🎻", "🥁", "🎹", "🔇", "🎶", "🎤"], fail: "Leider falsch. Die Musik war auf allen Bildern, du hast sie nur überhört." },
-      { prompt: "Wähle alle Bilder mit Waffen.", cells: ["🔫", "🔪", "💣", "🗡", "🍰", "🎈", "🧸", "🌷", "🔨"], fail: "Leider falsch. Der Kuchen war die gefährlichste Waffe im ganzen Raster." },
+      { prompt: "Wähle alle Bilder mit Waffen.", cells: ["🔫", "🔪", "💣", "🗡", "🍰", "🎈", "🧸", "🌷", "🔨"], fail: "Leider falsch. Der Teddy war die gefährlichste Waffe im ganzen Raster." },
       { prompt: "Wähle alle Bilder mit Raketen.", cells: ["🚀", "✈", "🚁", "🚀", "🎈", "🛰", "🚂", "🚢", "🚀"], fail: "Leider falsch. Das war nur ein sehr ehrgeiziger Luftballon." },
       { prompt: "Wähle alle Bilder mit Schildkröten.", cells: ["🐢", "🐌", "🐢", "🐊", "🐸", "🐢", "🦀", "🐙", "🐟"], fail: "Leider falsch. Eine Schildkröte war nur ein Stein mit Selbstvertrauen." }
     ],
@@ -216,7 +216,7 @@ var LANG = {
       ["Noch 7 Sekunden …", "Noch 3 Stunden …", "Noch 1 Sekunde. Ganz sicher. Großes Ehrenwort."]
     ],
     event_schnitt_says: [
-      "Der Traitor hat nur Kuchen geschnitten. Der Balken stand zufällig im Weg.",
+      "Der Traitor wollte nur kurz etwas abschneiden. Leider war es der Ladebalken.",
       "Schnitt! Der Detective klebt den Balken wieder an. Dafür hat er extra Klebeband gekauft.",
       "Ein Traitor, ein Messer, ein Ladebalken. Der Detective weiß, wer es war.",
       "Der Balken wird repariert. Danach sieht man nichts mehr, außer dem Klebeband."
@@ -227,7 +227,7 @@ var LANG = {
       "Ein kleiner Rückschritt. Der Traitor hilft beim Aufstehen und schaut dabei auf den Rücken.",
       "Autsch! Ein Traitor hilft hoch. Was soll da schon schiefgehen?"
     ],
-    scene_end_kuchen: "Nur Kuchen, ehrlich! Das Messer gehört zum Buffet.",
+    scene_end_pfeifen: "Der Traitor pfeift ein Liedchen. Völlig unverdächtig.",
     scene_end_banane: "Der Innocent zückt eine Banane. Der Traitor überlegt es sich noch einmal.",
     scene_end_winken: "Alle winken. Das ist verdächtig harmonisch."
   },
@@ -329,7 +329,7 @@ var LANG = {
       { prompt: "Select all pictures with bridges.", cells: ["🌉", "🏠", "🌁", "🌉", "🚗", "🌳", "🏰", "🌉", "🚢"], fail: "Sorry, wrong. You just burned that bridge behind you." },
       { prompt: "Select all pictures without a human in them.", cells: ["🤖", "👽", "👻", "💀", "😀", "🤡", "👾", "🎃", "🐶"], fail: "Sorry, wrong. A real human would have hesitated." },
       { prompt: "Select all pictures with music.", cells: ["🎵", "🎸", "🎺", "🎻", "🥁", "🎹", "🔇", "🎶", "🎤"], fail: "Sorry, wrong. The music was in every picture, you just did not hear it." },
-      { prompt: "Select all pictures with weapons.", cells: ["🔫", "🔪", "💣", "🗡", "🍰", "🎈", "🧸", "🌷", "🔨"], fail: "Sorry, wrong. The cake was the deadliest weapon in the whole grid." },
+      { prompt: "Select all pictures with weapons.", cells: ["🔫", "🔪", "💣", "🗡", "🍰", "🎈", "🧸", "🌷", "🔨"], fail: "Sorry, wrong. The teddy was the deadliest weapon in the whole grid." },
       { prompt: "Select all pictures with rockets.", cells: ["🚀", "✈", "🚁", "🚀", "🎈", "🛰", "🚂", "🚢", "🚀"], fail: "Sorry, wrong. That was just a very ambitious balloon." },
       { prompt: "Select all pictures with turtles.", cells: ["🐢", "🐌", "🐢", "🐊", "🐸", "🐢", "🦀", "🐙", "🐟"], fail: "Sorry, wrong. One turtle was just a rock with self-confidence." }
     ],
@@ -447,7 +447,7 @@ var LANG = {
       ["7 seconds left …", "3 hours left …", "1 second left. Absolutely sure. Scout's honor."]
     ],
     event_schnitt_says: [
-      "The traitor was only cutting cake. The bar just happened to be in the way.",
+      "The traitor only wanted to cut something off. Sadly, it was the loading bar.",
       "Cut! The detective tapes it back on. He bought tape just for this.",
       "One traitor, one knife, one loading bar. The detective knows who did it.",
       "The bar is being repaired. Afterwards you will see nothing, except the tape."
@@ -458,7 +458,7 @@ var LANG = {
       "A small step back. The traitor helps him up and eyes his back while doing so.",
       "Ouch! A traitor is helping him up. What could possibly go wrong?"
     ],
-    scene_end_kuchen: "Just cake, honest! The knife belongs to the buffet.",
+    scene_end_pfeifen: "The traitor whistles a little tune. Totally unsuspicious.",
     scene_end_banane: "The innocent pulls out a banana. The traitor reconsiders.",
     scene_end_winken: "Everybody waves. Suspiciously harmonious."
   }

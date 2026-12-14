@@ -57,7 +57,7 @@ test("three figures as inline SVG with their props", function () {
   var trai = slice('class="fig trai"', 'class="fig det"');
   var det = scene.slice(scene.indexOf('class="fig det"'));
   ["banana", "wave"].forEach(function (c) { assert.ok(new RegExp('class="[^"]*\\b' + c + '\\b').test(inno), "inno " + c); });
-  ["knife", "cake", "note"].forEach(function (c) { assert.ok(new RegExp('class="[^"]*\\b' + c + '\\b').test(trai), "trai " + c); });
+  ["knife", "note"].forEach(function (c) { assert.ok(new RegExp('class="[^"]*\\b' + c + '\\b').test(trai), "trai " + c); });
   assert.ok(/class="[^"]*\btape\b/.test(det), "det tape");
   assert.ok(/#3fb950|#2fa84f|green/i.test(inno), "innocent is green");
   assert.ok(/#e5484d|red/i.test(trai), "traitor is red");
@@ -73,7 +73,7 @@ test("style: figure size, reduced motion, stepped walk frames", function () {
 });
 
 test("style: state classes and every event and phase name of the plan", function () {
-  ["\\.scene\\.walk", "\\.scene\\.stand", "\\.scene\\.look\\b", "look-pfeifen", "look-messer", "\\.scene\\.punch", "end-kuchen", "end-banane", "end-winken", "\\.scene\\.event"]
+  ["\\.scene\\.walk", "\\.scene\\.stand", "\\.scene\\.look\\b", "look-pfeifen", "look-messer", "\\.scene\\.punch", "end-pfeifen", "end-banane", "end-winken", "\\.scene\\.event"]
     .forEach(function (s) { assert.ok(new RegExp(s).test(css), s); });
   Object.keys(PHASES).forEach(function (ev) {
     assert.ok(css.indexOf("ev-" + ev) >= 0, "ev-" + ev);

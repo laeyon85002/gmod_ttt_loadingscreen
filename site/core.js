@@ -1803,7 +1803,7 @@ var Core = (function () {
   // All times are milliseconds of one clock (performance.now() on the page). Percentages are 0..100, 0..107 on overflow.
 
   var EVENT_NAMES = ["rueckwaerts", "rueckschlag", "falschesende", "ueberlauf", "restzeit", "schnitt", "stolpern"];
-  var SCENE_ENDS = ["kuchen", "banane", "winken"];
+  var SCENE_ENDS = ["pfeifen", "banane", "winken"];
   var EVENT_MAX_MS = 5500;
   var EVENT_DEFAULT_N = 2;
   var REST_PART_MS = 1200;
@@ -1898,14 +1898,16 @@ var Core = (function () {
     return Math.max(lo, Math.min(hi, v));
   }
 
-  // Left edges in px. The innocent's right edge is the tip of the bar, the traitor follows; without room he is hidden.
+  // Left edges in px, nobody left of the bar start (x >= 0). The innocent's right edge is the tip of the bar, but at least
+  // figW + gap from the start, so the traitor stands at 0 at the start and both are visible from the first frame.
   function sceneLayout(o) {
     var maxLeft = o.width - o.figW;
-    var inno = clampTo(o.p / 100 * o.width - o.figW, 0, maxLeft);
-    var trai = inno - o.figW - sceneGap(o.p, o.cfg) / 100 * o.width;
+    var gap = sceneGap(o.p, o.cfg) / 100 * o.width;
+    var inno = clampTo(o.p / 100 * o.width - o.figW, o.figW + gap, maxLeft);
+    var trai = Math.max(0, inno - o.figW - gap);
     var det = null;
     if (o.cut !== null && o.cut !== undefined) det = clampTo(o.cut / 100 * o.width - o.figW, 0, maxLeft);
-    return { inno: inno, trai: trai, traiShown: trai >= 0, det: det };
+    return { inno: inno, trai: trai, traiShown: true, det: det };
   }
 
   // Start height of the real value, end of the event time and the phases (upper bound, name) of each event.
