@@ -35,7 +35,7 @@ function fakeEl(id, reg) {
   var attrs = {};
   var cls = {};
   var e = {
-    id: id, style: {}, children: [], firstChild: null, parentNode: null, textContent: "", value: "50",
+    id: id, style: {}, children: [], firstChild: null, parentNode: id === "fill" ? { className: "", offsetWidth: 0 } : null, textContent: "", value: "50",
     attrs: attrs, disabled: false, tabIndex: 0,
     className: "",
     classList: {
@@ -52,7 +52,7 @@ function fakeEl(id, reg) {
     addEventListener: function (type) { reg.el.push(id + ":" + type); },
     removeEventListener: function () {},
     getBoundingClientRect: function () { return { left: 0, top: 0, width: 100, height: 20 }; },
-    querySelector: function () { return null; },
+    querySelector: function () { return fakeEl("fig", reg); },
     querySelectorAll: function () { return []; },
     focus: function () {},
     getContext: function () { return null; }
@@ -90,6 +90,7 @@ function load(search, store) {
     clearTimeout: function () {},
     requestAnimationFrame: function () { reg.raf++; return reg.raf; },
     cancelAnimationFrame: function () {},
+    performance: { now: function () { return 1000; } },
     localStorage: { getItem: function (k) { return store && store[k] !== undefined ? store[k] : null; }, setItem: function () {} }
   };
   var ctx = {
@@ -112,7 +113,7 @@ function load(search, store) {
 }
 
 test("A2: in game mode volume, troll and dialog are hidden and the button is only a display", function () {
-  var p = load("?demo=1&ingame=1&troll=flucht,rutsch&music=0");
+  var p = load("?demo=1&ingame=1&troll=flucht,rutsch&music=0&event=aus");
   ["volume", "troll", "trollDlg", "soundChip"].forEach(function (id) { assert.ok(hidden(p.els[id]), id + " hidden"); });
   var b = p.els.musicBtn;
   assert.strictEqual(b.disabled, true);
@@ -164,7 +165,7 @@ test("R4: a trolled player hears the music in the game even if he switched it of
 
 test("the cache version is 018 and the stylesheet knows the display state", function () {
   var html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.ok(/style\.css\?v=020/.test(html) && /app\.js\?v=020/.test(html));
+  assert.ok(/style\.css\?v=021/.test(html) && /app\.js\?v=021/.test(html));
   var css = fs.readFileSync(path.join(root, "style.css"), "utf8");
   assert.ok(/\.musicbtn:disabled|\.musicbtn\[disabled\]/.test(css), "no hover and no pointer on the disabled button");
 });

@@ -136,6 +136,7 @@
     rebuildFacts();
     renderMusic();
     refreshTrollLanguage();
+    renderBar();
   }
 
   // ---------------------------------------------------------------- waiting music
@@ -229,6 +230,8 @@
     $("soundChip").classList.add("display");
     show("soundChip", false);
     if (music) renderMusic();
+    // Scene and event keep running in the game (display only); a pause caused by a prank that is gone ends here.
+    renderBar();
   }
 
   // quiet: the jitter shakes the volume all the time, the loading bar of the mute prank does not follow that.
@@ -640,9 +643,12 @@
     else if (idle > 0) {
       barTimer = window.setTimeout(function () {
         barTimer = 0;
+        renderBar(nowMs());
         barId = window.requestAnimationFrame(barFrame);
       }, idle);
     }
+    // The main bar waits for the prank bar (pause); when that stops planning frames, the pause is over.
+    if (idle === -1) renderBar(nowMs());
   }
 
   // The loading bar of the mute prank: climbs to 99 percent, waits, runs backwards (twice at most), climbs again.
@@ -764,7 +770,7 @@
   // The flee: areas the pill must never cover (map name, percent, status text, loading bar).
   function lockedRects() {
     var out = [];
-    var nodes = [$("map"), $("pct"), document.querySelector(".stat"), document.querySelector(".track")];
+    var nodes = [$("map"), $("pct"), document.querySelector(".stat"), $("scene"), document.querySelector(".track"), $("sceneSay")];
     for (var i = 0; i < nodes.length; i++) {
       if (!nodes[i]) continue;
       var r = nodes[i].getBoundingClientRect();
@@ -952,10 +958,154 @@
 
   // ---------------------------------------------------------------- progress
 
-  function renderProgress() {
-    var v = progress.value();
-    $("pct").textContent = v + " %";
-    $("fill").style.width = v + "%";
+  // Bar scene and bar events (spec 008). The core decides (runner, scene); this only draws. The clock is performance.now(),
+  // also for the timestamp of requestAnimationFrame. A frame loop runs only while an event moves (v.active).
+  var demoScene = Core.sceneDemo(demo, query);
+  var sceneStore = null;
+  var load = null;
+  var runner = null;
+  var scene = null;
+  var lastScene = { state: "", look: "", end: "", nextAt: null };
+  var lastViewState = "";
+  var scenePlaced = false; // the first placement of the figures happens without transition (nobody walks in on load)
+  var sceneRaf = 0;
+  var sceneTimer = 0;
+  var lastNow = 0;
+
+  function nowMs() {
+    return window.performance.now();
+  }
+
+  // localStorage may be missing or locked; the demo and such a browser use the memory of the store (null).
+  function eventStorage() {
+    if (demo) return null;
+    try {
+      var s = window.localStorage;
+      s.setItem("loadingscreen.probe", "1");
+      s.removeItem("loadingscreen.probe");
+      return s;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Every load (page start, demo restart) is one count; started() writes the event when it really begins.
+  function startLoad() {
+    if (!sceneStore) sceneStore = Core.createEventStore(eventStorage(), CONFIG.events.storageKey);
+    load = Core.beginLoad(sceneStore, { rnd: Math.random, cfg: CONFIG.events, forced: demoScene.event });
+    runner = Core.createEventRunner({ name: load.name, rnd: Math.random, cfg: CONFIG.events, scene: CONFIG.scene,
+      onStart: load.started, freezeAt: demoScene.eventAt });
+    scene = Core.createScene({ idleMs: CONFIG.scene.idleMs, walkMs: CONFIG.scene.walkMs, punchAt: CONFIG.scene.punchAt,
+      rnd: Math.random, end: demoScene.end });
+    lastScene = { state: "", look: "", end: "", nextAt: null };
+    lastViewState = "";
+  }
+
+  // The main bar is busy while the prank bar in the dialog moves or waits for its way back.
+  function trollBusy() {
+    return button !== null && button.barIdle() >= 0;
+  }
+
+  function setFigTransition(sceneEl, value) {
+    var figs = sceneEl.querySelectorAll(".fig");
+    for (var i = 0; i < figs.length; i++) figs[i].style.transition = value;
+  }
+
+  function moveFig(node, x) {
+    node.style.transform = "translateX(" + Math.round(x * 10) / 10 + "px)";
+  }
+
+  function stopSceneClock() {
+    if (sceneRaf) window.cancelAnimationFrame(sceneRaf);
+    sceneRaf = 0;
+    if (sceneTimer) window.clearTimeout(sceneTimer);
+    sceneTimer = 0;
+  }
+
+  // Takes everything of an event off the page: classes, piece, detective, the say line (not during the punch line).
+  function resetBarScene(full) {
+    stopSceneClock();
+    $("fill").className = "fill";
+    $("fill").parentNode.className = "track";
+    var pieceEl = $("piece");
+    pieceEl.className = "piece";
+    pieceEl.style.left = "";
+    pieceEl.style.width = "";
+    if (full || lastScene.state !== "punch") $("sceneSay").textContent = "";
+    var sceneEl = $("scene");
+    sceneEl.className = full ? "scene" : sceneEl.className.replace(/\s*\b(event|ev-\S+|ph-\S+)/g, "");
+    var inno = sceneEl.querySelector(".inno");
+    moveFig(sceneEl.querySelector(".det"), 0);
+  }
+
+  function sceneClasses(v, s) {
+    if (s.state === "event") return "event ev-" + v.name + " ph-" + v.phase;
+    if (s.state === "punch") return "punch end-" + s.end;
+    if (s.state === "look") return "look look-" + s.look;
+    return s.state;
+  }
+
+  function renderBar(now) {
+    if (!runner) return;
+    if (now === undefined) now = nowMs();
+    if (now < lastNow) now = lastNow;
+    lastNow = now;
+    stopSceneClock();
+    var real = demoScene.pct !== null ? demoScene.pct : progress.value();
+    var figBox = $("scene").querySelector(".inno");
+    var barW = $("fill").parentNode.offsetWidth;
+    var figPct = figBox && figBox.offsetWidth > 0 && barW > 0 ? figBox.offsetWidth / barW * 100 : 0;
+    var v = runner.tick(now, { real: real, busy: trollBusy(), punched: lastScene.state === "punch", figPct: figPct });
+    var s = scene.update(now, { real: real, eventOn: v.state === "run" || v.state === "pause" });
+    lastScene = s;
+    $("pct").textContent = v.pct + " %";
+    var fill = $("fill");
+    fill.style.width = v.display + "%";
+    fill.className = v.state === "run" ? "fill ev" : "fill";
+    fill.parentNode.className = v.display > 100 ? "track over" : "track";
+    var sceneEl = $("scene");
+    sceneEl.className = "scene " + sceneClasses(v, s);
+    $("sceneSay").textContent = s.state === "punch" ? t["scene_end_" + s.end] : Core.eventText(t, v.name, v.say);
+    var pieceEl = $("piece");
+    if (v.piece) {
+      pieceEl.className = "piece on";
+      pieceEl.style.left = v.piece.left + "%";
+      pieceEl.style.width = v.piece.width + "%";
+    } else {
+      pieceEl.className = "piece";
+    }
+    var inno = sceneEl.querySelector(".inno");
+    var trai = sceneEl.querySelector(".trai");
+    var det = sceneEl.querySelector(".det");
+    var figW = inno.offsetWidth;
+    var width = fill.parentNode.offsetWidth;
+    if (figW > 0 && width > 0) {
+      var lay = Core.sceneLayout({ p: Math.min(100, v.display), width: width, figW: figW, cfg: CONFIG.scene, cut: v.cut });
+      if (!scenePlaced) setFigTransition(sceneEl, "none");
+      moveFig(inno, lay.inno);
+      moveFig(trai, lay.trai);
+      trai.style.visibility = lay.traiShown ? "" : "hidden";
+      moveFig(det, lay.det === null ? 0 : lay.det);
+      if (!scenePlaced) {
+        scenePlaced = true;
+        void inno.offsetWidth;
+        setFigTransition(sceneEl, "");
+      }
+    }
+    if (v.state === "done" && lastViewState !== "done") resetBarScene(false);
+    lastViewState = v.state;
+    if (v.active) {
+      sceneRaf = window.requestAnimationFrame(function (ts) {
+        sceneRaf = 0;
+        renderBar(ts);
+      });
+    }
+    if (s.nextAt !== null) {
+      sceneTimer = window.setTimeout(function () {
+        sceneTimer = 0;
+        renderBar(nowMs());
+      }, Math.max(0, s.nextAt - now));
+    }
   }
 
   // The hook of GMod. Only a call from outside (the real game) counts for the mode; the demo calls gameDetails directly.
@@ -985,12 +1135,12 @@
 
   window.SetFilesTotal = function (total) {
     progress.setTotal(total);
-    renderProgress();
+    renderBar();
   };
 
   window.SetFilesNeeded = function (needed) {
     progress.setNeeded(needed);
-    renderProgress();
+    renderBar();
   };
 
   window.DownloadingFile = function (fileName) {
@@ -1001,7 +1151,7 @@
     statusSet = true;
     $("status").textContent = status ? String(status) : t.status_waiting;
     progress.setStatus(status);
-    renderProgress();
+    renderBar();
   };
 
   // ---------------------------------------------------------------- map name
@@ -1512,7 +1662,14 @@
     var needed = total;
     var tick = 0;
     var phase = 0;
+    // ?pct=<n> holds the real value: no run, only the status line of a loading game.
+    if (demoScene.pct !== null) {
+      window.SetStatusChanged("Sending client info...");
+      return;
+    }
     function restart() {
+      resetBarScene(true);
+      startLoad();
       progress = Core.createProgress();
       statusSet = false;
       needed = total;
@@ -1520,29 +1677,30 @@
       tick = 0;
       $("file").textContent = "";
       $("status").textContent = t.status_waiting;
-      renderProgress();
+      renderBar();
     }
-    // Usual GMod order: server info, Workshop, client info, FastDL files, Lua.
+    // Usual GMod order: server info, Workshop, client info, FastDL files, Lua. A run takes about 22 s: server info 1.5 s,
+    // "Sending client info" holds 4 s (the innocent looks around), the files take 12 s, Lua and the punch line 4.5 s.
     setInterval(function () {
       tick++;
       if (phase === 0) {
         if (tick === 1) window.SetStatusChanged("Retrieving server info...");
-        if (tick === 3) window.SetStatusChanged("Workshop Complete");
-        if (tick === 5) window.SetStatusChanged("Sending client info...");
-        if (tick === 7) {
+        if (tick === 6) window.SetStatusChanged("Workshop Complete");
+        if (tick === 8) window.SetStatusChanged("Sending client info...");
+        if (tick === 24) {
           window.SetStatusChanged("Client info sent!");
           window.SetFilesTotal(total);
           phase = 1;
         }
       } else if (phase === 1) {
-        needed = Math.max(0, needed - 4);
+        needed = Math.max(0, needed - 3);
         window.SetFilesNeeded(needed);
         window.DownloadingFile(files[needed % files.length]);
         if (needed === 0) { phase = 2; tick = 0; }
       } else {
         window.DownloadingFile("");
         if (tick === 2) window.SetStatusChanged("Starting Lua...");
-        if (tick === 20) restart();
+        if (tick === 18) restart();
       }
     }, 250);
   }
@@ -1581,10 +1739,11 @@
   $("brandName").textContent = CONFIG.serverName;
   $("logo").setAttribute("src", CONFIG.logo);
   if (query.m) setMap(query.m, true); else setMap(CONFIG.serverName, false);
+  startLoad();
   applyLanguage();
   startBackgrounds();
   startMusic();
-  renderProgress();
+  renderBar();
   window.addEventListener("resize", scheduleLayout, false);
   if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(layout);
 

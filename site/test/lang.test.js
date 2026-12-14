@@ -115,3 +115,52 @@ test("spec 005: texts of the roles card in both languages", function () {
   assert.strictEqual(LANG.de.roles_group_others, "Others");
   assert.strictEqual(LANG.en.roles_group_others, "Others");
 });
+
+test("spec 008: every bar event has at least three sayings in the same shape in de and en", function () {
+  Core.EVENT_NAMES.forEach(function (name) {
+    var key = "event_" + name + "_says";
+    var de = LANG.de[key];
+    var en = LANG.en[key];
+    assert.ok(Array.isArray(de) && Array.isArray(en), key);
+    assert.ok(de.length >= 3, key + " has " + de.length);
+    assert.strictEqual(de.length, en.length, key);
+    var cfg = CONFIG.events.says[name];
+    if (name === "restzeit") assert.deepStrictEqual(cfg, de.map(function (x) { return x.length; }), key + " parts vs config");
+    else assert.strictEqual(cfg, de.length, key + " count vs config");
+    de.forEach(function (entry, i) {
+      var other = en[i];
+      if (name === "falschesende") {
+        assert.ok(Array.isArray(entry) && entry.length === 2 && Array.isArray(other) && other.length === 2, key + i);
+      } else if (name === "restzeit") {
+        assert.ok(Array.isArray(entry) && entry.length >= 3 && entry.length <= 4, key + i);
+        assert.strictEqual(entry.length, other.length, key + i);
+      } else {
+        assert.strictEqual(typeof entry, "string");
+        assert.strictEqual(typeof other, "string");
+      }
+      [].concat(entry, other).forEach(function (s) {
+        assert.ok(typeof s === "string" && s.replace(/\s/g, "").length > 0, key + i);
+      });
+    });
+  });
+});
+
+test("spec 008: eventText returns text for every shape", function () {
+  ["de", "en"].forEach(function (l) {
+    Core.EVENT_NAMES.forEach(function (name) {
+      var list = LANG[l]["event_" + name + "_says"];
+      list.forEach(function (entry, index) {
+        var parts = Array.isArray(entry) ? entry.length : 1;
+        for (var part = 0; part < parts; part++) {
+          assert.ok(Core.eventText(LANG[l], name, { index: index, part: part }).length > 3, l + name + index + part);
+        }
+      });
+    });
+    assert.strictEqual(Core.eventText(LANG[l], "schnitt", null), "");
+  });
+});
+
+test("Leon 2026-12-14: the line above the map name speaks of the map", function () {
+  assert.strictEqual(LANG.de.kicker, "Szenario wird geladen:");
+  assert.strictEqual(LANG.en.kicker, "Loading scenario:");
+});

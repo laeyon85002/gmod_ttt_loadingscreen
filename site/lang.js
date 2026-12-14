@@ -2,7 +2,7 @@
 var LANG = {
   de: {
     page_title: "SuperSport1988 – Ladebildschirm",
-    kicker: "Du betrittst",
+    kicker: "Szenario wird geladen:",
     status_waiting: "Verbindung zum Server wird aufgebaut …",
     welcome_back: "Willkommen zurück, {name}",
     welcome_new: "Willkommen, {name}! Du bist zum ersten Mal hier. Sei nett zu den Melonen.",
@@ -98,7 +98,7 @@ var LANG = {
       { prompt: "Wähle alle Bilder mit Brücken.", cells: ["🌉", "🏠", "🌁", "🌉", "🚗", "🌳", "🏰", "🌉", "🚢"], fail: "Leider falsch. Diese Brücke hast du gerade hinter dir verbrannt." },
       { prompt: "Wähle alle Bilder, auf denen kein Mensch zu sehen ist.", cells: ["🤖", "👽", "👻", "💀", "😀", "🤡", "👾", "🎃", "🐶"], fail: "Leider falsch. Ein echter Mensch hätte gezögert." },
       { prompt: "Wähle alle Bilder mit Musik.", cells: ["🎵", "🎸", "🎺", "🎻", "🥁", "🎹", "🔇", "🎶", "🎤"], fail: "Leider falsch. Die Musik war auf allen Bildern, du hast sie nur überhört." },
-      { prompt: "Wähle alle Bilder mit Waffen.", cells: ["🔫", "🔪", "💣", "🗡", "🍰", "🎈", "🧸", "🌷", "🔨"], fail: "Leider falsch. Der Kuchen war die gefährlichste Waffe im ganzen Raster." },
+      { prompt: "Wähle alle Bilder mit Waffen.", cells: ["🔫", "🔪", "💣", "🗡", "🍰", "🎈", "🧸", "🌷", "🔨"], fail: "Leider falsch. Der Teddy war die gefährlichste Waffe im ganzen Raster." },
       { prompt: "Wähle alle Bilder mit Raketen.", cells: ["🚀", "✈", "🚁", "🚀", "🎈", "🛰", "🚂", "🚢", "🚀"], fail: "Leider falsch. Das war nur ein sehr ehrgeiziger Luftballon." },
       { prompt: "Wähle alle Bilder mit Schildkröten.", cells: ["🐢", "🐌", "🐢", "🐊", "🐸", "🐢", "🦀", "🐙", "🐟"], fail: "Leider falsch. Eine Schildkröte war nur ein Stein mit Selbstvertrauen." }
     ],
@@ -182,11 +182,58 @@ var LANG = {
     month_9: "September",
     month_10: "Oktober",
     month_11: "November",
-    month_12: "Dezember"
+    month_12: "Dezember",
+
+    // Balken-Ereignisse und Pointen (Spec 008). falschesende: Paare [fertig, nur Spaß]; restzeit: Folgen aus Teilen.
+    event_rueckwaerts_says: [
+      "Heute laden wir mal von hinten. Das Ende kennen wir ja schon.",
+      "Rückwärts laden ist wie ein Traitor im Chat: Es sieht falsch aus, aber irgendwer hat einen Plan.",
+      "Der Balken zählt runter. Entweder startet gleich eine Rakete oder dein Spiel.",
+      "Wir laden rückwärts, damit es sich danach wieder gut anfühlt, vorwärts zu gehen. Das nennt man Taktik."
+    ],
+    event_rueckschlag_says: [
+      "Eine Datei hatte Heimweh. Die anderen haben sie abgeholt.",
+      "Zwischenstand: Zwei Schritte vor, vier zurück. Klingt nach deinem Karma.",
+      "Der Balken ist kurz zusammengezuckt. Er hat jemanden „Traitor!“ rufen hören.",
+      "Rückschlag! Wir tun einfach so, als wäre das geplant gewesen."
+    ],
+    event_falschesende_says: [
+      ["100 % – fertig!", "War nur Spaß."],
+      ["Geschafft, alles ist geladen!", "Das hättest du wohl gern."],
+      ["Fertig! Du kannst loslegen.", "Natürlich nicht. Du glaubst ja auch jedem Traitor."],
+      ["Das war’s, wir sind drin!", "Nein. Noch nicht. Der Balken lügt, genau wie alle im Chat."]
+    ],
+    event_ueberlauf_says: [
+      "Wir geben heute 107 Prozent. Der Rest ist Trinkgeld.",
+      "Der Balken ist über den Rand gelaufen. Wer wischt das auf?",
+      "Mehr als 100 Prozent gibt es nicht? Sag das dem Balken, nicht uns.",
+      "Mehr als alles ist geladen. Mathe war noch nie unsere Stärke."
+    ],
+    event_restzeit_says: [
+      ["Verbleibende Zeit: 3 Minuten …", "Verbleibende Zeit: 2 Stunden …", "Verbleibende Zeit: 4 Sekunden …", "Verbleibende Zeit: Das wissen wir auch nicht."],
+      ["Noch 12 Sekunden …", "Noch 49 Tage …", "Noch 12 Sekunden. Diesmal wirklich."],
+      ["Restzeit wird berechnet …", "Noch 5 Minuten …", "Noch 1 Minute …", "Noch 5 Minuten. Windows wusste es auch nie."],
+      ["Noch 7 Sekunden …", "Noch 3 Stunden …", "Noch 1 Sekunde. Ganz sicher. Großes Ehrenwort."]
+    ],
+    event_schnitt_says: [
+      "Der Traitor wollte nur kurz etwas abschneiden. Leider war es der Ladebalken.",
+      "Schnitt! Der Detective klebt den Balken wieder an. Dafür hat er extra Klebeband gekauft.",
+      "Ein Traitor, ein Messer, ein Ladebalken. Der Detective weiß, wer es war.",
+      "Der Balken wird repariert. Danach sieht man nichts mehr, außer dem Klebeband."
+    ],
+    event_stolpern_says: [
+      "Der Innocent ist gestolpert. Der Traitor hilft ihm auf, verdächtig freundlich.",
+      "Hoppla, ein Stolperer. Der Traitor reicht die Hand. Nimm sie lieber nicht.",
+      "Ein kleiner Rückschritt. Der Traitor hilft beim Aufstehen und schaut dabei auf den Rücken.",
+      "Autsch! Ein Traitor hilft hoch. Was soll da schon schiefgehen?"
+    ],
+    scene_end_pfeifen: "Der Traitor pfeift ein Liedchen. Völlig unverdächtig.",
+    scene_end_banane: "Der Innocent zückt eine Banane. Der Traitor überlegt es sich noch einmal.",
+    scene_end_winken: "Alle winken. Das ist verdächtig harmonisch."
   },
   en: {
     page_title: "SuperSport1988 – Loading screen",
-    kicker: "Now entering",
+    kicker: "Loading scenario:",
     status_waiting: "Connecting to the server …",
     welcome_back: "Welcome back, {name}",
     welcome_new: "Welcome, {name}! This is your first time here. Be kind to the melons.",
@@ -282,7 +329,7 @@ var LANG = {
       { prompt: "Select all pictures with bridges.", cells: ["🌉", "🏠", "🌁", "🌉", "🚗", "🌳", "🏰", "🌉", "🚢"], fail: "Sorry, wrong. You just burned that bridge behind you." },
       { prompt: "Select all pictures without a human in them.", cells: ["🤖", "👽", "👻", "💀", "😀", "🤡", "👾", "🎃", "🐶"], fail: "Sorry, wrong. A real human would have hesitated." },
       { prompt: "Select all pictures with music.", cells: ["🎵", "🎸", "🎺", "🎻", "🥁", "🎹", "🔇", "🎶", "🎤"], fail: "Sorry, wrong. The music was in every picture, you just did not hear it." },
-      { prompt: "Select all pictures with weapons.", cells: ["🔫", "🔪", "💣", "🗡", "🍰", "🎈", "🧸", "🌷", "🔨"], fail: "Sorry, wrong. The cake was the deadliest weapon in the whole grid." },
+      { prompt: "Select all pictures with weapons.", cells: ["🔫", "🔪", "💣", "🗡", "🍰", "🎈", "🧸", "🌷", "🔨"], fail: "Sorry, wrong. The teddy was the deadliest weapon in the whole grid." },
       { prompt: "Select all pictures with rockets.", cells: ["🚀", "✈", "🚁", "🚀", "🎈", "🛰", "🚂", "🚢", "🚀"], fail: "Sorry, wrong. That was just a very ambitious balloon." },
       { prompt: "Select all pictures with turtles.", cells: ["🐢", "🐌", "🐢", "🐊", "🐸", "🐢", "🦀", "🐙", "🐟"], fail: "Sorry, wrong. One turtle was just a rock with self-confidence." }
     ],
@@ -366,7 +413,54 @@ var LANG = {
     month_9: "September",
     month_10: "October",
     month_11: "November",
-    month_12: "December"
+    month_12: "December",
+
+    // Bar events and punch lines (spec 008). falschesende: pairs [done, just kidding]; restzeit: sequences of parts.
+    event_rueckwaerts_says: [
+      "Today we load from the back. We already know how it ends.",
+      "Loading backwards is like a traitor in chat: It looks wrong, but somebody has a plan.",
+      "The bar is counting down. Either a rocket launches soon, or your game does.",
+      "We load backwards so that going forwards feels good again. That is called tactics."
+    ],
+    event_rueckschlag_says: [
+      "One file got homesick. The others went to pick it up.",
+      "Progress report: Two steps forward, four steps back. Sounds like your karma.",
+      "The bar flinched. It heard somebody yell traitor.",
+      "Setback! We will pretend this was planned."
+    ],
+    event_falschesende_says: [
+      ["100 % – done!", "Just kidding."],
+      ["All done, everything is loaded!", "You would have liked that."],
+      ["Done! You can start playing.", "Of course not. You believe every traitor, don't you?"],
+      ["That's it, we are in!", "Nope. Not yet. The bar lies, just like everyone in chat."]
+    ],
+    event_ueberlauf_says: [
+      "Today we give 107 percent. The rest is a tip.",
+      "The bar ran over the edge. Who is going to wipe that up?",
+      "More than 100 percent is impossible? Tell the bar, not us.",
+      "More than everything is loaded. Math was never our strong suit."
+    ],
+    event_restzeit_says: [
+      ["Time remaining: 3 minutes …", "Time remaining: 2 hours …", "Time remaining: 4 seconds …", "Time remaining: We do not know either."],
+      ["12 seconds left …", "49 days left …", "12 seconds left. For real this time."],
+      ["Calculating time remaining …", "5 minutes left …", "1 minute left …", "5 minutes left. Windows never knew either."],
+      ["7 seconds left …", "3 hours left …", "1 second left. Absolutely sure. Scout's honor."]
+    ],
+    event_schnitt_says: [
+      "The traitor only wanted to cut something off. Sadly, it was the loading bar.",
+      "Cut! The detective tapes it back on. He bought tape just for this.",
+      "One traitor, one knife, one loading bar. The detective knows who did it.",
+      "The bar is being repaired. Afterwards you will see nothing, except the tape."
+    ],
+    event_stolpern_says: [
+      "The innocent tripped. The traitor helps him up, suspiciously friendly.",
+      "Oops, a stumble. The traitor offers a hand. Better not take it.",
+      "A small step back. The traitor helps him up and eyes his back while doing so.",
+      "Ouch! A traitor is helping him up. What could possibly go wrong?"
+    ],
+    scene_end_pfeifen: "The traitor whistles a little tune. Totally unsuspicious.",
+    scene_end_banane: "The innocent pulls out a banana. The traitor reconsiders.",
+    scene_end_winken: "Everybody waves. Suspiciously harmonious."
   }
 };
 

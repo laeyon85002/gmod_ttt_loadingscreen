@@ -1799,7 +1799,319 @@ var Core = (function () {
     return secs + " s " + name + "(" + parts.join(", ") + ")";
   }
 
+  // ---------------------------------------------------------------- bar scene and bar events (spec 008)
+  // All times are milliseconds of one clock (performance.now() on the page). Percentages are 0..100, 0..107 on overflow.
+
+  var EVENT_NAMES = ["rueckwaerts", "rueckschlag", "falschesende", "ueberlauf", "restzeit", "schnitt", "stolpern"];
+  var SCENE_ENDS = ["pfeifen", "banane", "winken"];
+  var EVENT_MAX_MS = 5500;
+  var EVENT_DEFAULT_N = 2;
+  var REST_PART_MS = 1200;
+
+  function validCount(n) {
+    return typeof n === "number" && isFinite(n) && n >= 0 && Math.floor(n) === n;
+  }
+
+  function eventChance(n, cfg) {
+    var k = validCount(n) ? n : EVENT_DEFAULT_N;
+    return Math.min(cfg.max, cfg.base + cfg.step * k);
+  }
+
+  // Loads since the last event and the last event, as JSON in the storage (or in memory without one).
+  function createEventStore(storage, key) {
+    var mem = null;
+    function read() {
+      var raw = null;
+      try {
+        raw = storage ? storage.getItem(key) : mem;
+      } catch (e) {
+        raw = null;
+      }
+      var o = null;
+      try {
+        o = JSON.parse(raw);
+      } catch (e2) {
+        o = null;
+      }
+      if (!o || typeof o !== "object" || !validCount(o.n)) return { n: EVENT_DEFAULT_N, last: "" };
+      return { n: o.n, last: EVENT_NAMES.indexOf(o.last) >= 0 ? o.last : "" };
+    }
+    function write(v) {
+      var text = JSON.stringify({ n: v.n, last: v.last });
+      try {
+        if (storage) storage.setItem(key, text);
+        else mem = text;
+      } catch (e) {
+        // a locked or full storage stays silent
+      }
+    }
+    return { read: read, write: write };
+  }
+
+  function rollEvent(o) {
+    if (o.forced === "aus") return "";
+    if (EVENT_NAMES.indexOf(o.forced) >= 0) return o.forced;
+    if (!(o.rnd() < eventChance(o.n, o.cfg))) return "";
+    var pool = EVENT_NAMES.filter(function (name) { return name !== o.last; });
+    return pool[Math.min(pool.length - 1, Math.floor(o.rnd() * pool.length))];
+  }
+
+  // The whole procedure of one load: roll, count the load at once, count the event only when it really began.
+  function beginLoad(store, o) {
+    var cur = store.read();
+    var name = rollEvent({ n: cur.n, last: cur.last, rnd: o.rnd, cfg: o.cfg, forced: o.forced });
+    store.write({ n: cur.n + 1, last: cur.last });
+    var shown = false;
+    return {
+      name: name,
+      started: function () {
+        if (shown || name === "") return;
+        shown = true;
+        store.write({ n: 0, last: name });
+      }
+    };
+  }
+
+  function demoInt(value, max) {
+    if (typeof value !== "string" || !/^\d{1,4}$/.test(value)) return null;
+    var n = parseInt(value, 10);
+    return n <= max ? n : null;
+  }
+
+  // ?event, ?ende, ?pct and ?eventAt of the demo; without demo=1 they never act.
+  function sceneDemo(demo, query) {
+    var out = { event: "", end: "", pct: null, eventAt: null };
+    if (!demo || !query) return out;
+    if (query.event === "aus" || EVENT_NAMES.indexOf(query.event) >= 0) out.event = query.event;
+    if (SCENE_ENDS.indexOf(query.ende) >= 0) out.end = query.ende;
+    out.pct = demoInt(query.pct, 100);
+    out.eventAt = demoInt(query.eventAt, EVENT_MAX_MS);
+    return out;
+  }
+
+  // Gap between the figures in percent of the bar width: wide at 0 %, narrow at 100 %.
+  function sceneGap(p, cfg) {
+    return cfg.gapMax - (cfg.gapMax - cfg.gapMin) * p / 100;
+  }
+
+  function clampTo(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  // Left edges in px, nobody left of the bar start (x >= 0). The innocent's right edge is the tip of the bar, but at least
+  // figW + gap from the start, so the traitor stands at 0 at the start and both are visible from the first frame.
+  function sceneLayout(o) {
+    var maxLeft = o.width - o.figW;
+    var gap = sceneGap(o.p, o.cfg) / 100 * o.width;
+    var inno = clampTo(o.p / 100 * o.width - o.figW, o.figW + gap, maxLeft);
+    var trai = Math.max(0, inno - o.figW - gap);
+    var det = null;
+    if (o.cut !== null && o.cut !== undefined) det = clampTo(o.cut / 100 * o.width - o.figW, 0, maxLeft);
+    return { inno: inno, trai: trai, traiShown: true, det: det };
+  }
+
+  // Start height of the real value, end of the event time and the phases (upper bound, name) of each event.
+  var EVENT_PLAN = {
+    rueckwaerts: { from: 0, end: 4400, phases: [[3200, "down"], [4400, "back"]] },
+    rueckschlag: { from: 60, end: 4000, phases: [[250, "drop"], [1500, "hold"], [4000, "back"]] },
+    falschesende: { from: 20, end: 3600, phases: [[1800, "fake"], [2600, "joke"], [3600, "back"]] },
+    ueberlauf: { from: 25, end: 4200, phases: [[1800, "up"], [3200, "hold"], [4200, "back"]] },
+    restzeit: { from: 2, end: 4800, phases: [[4800, "count"]] },
+    schnitt: { from: 20, end: 4600, phases: [[800, "cut"], [1600, "fall"], [3400, "walk"], [4600, "glue"]] },
+    stolpern: { from: 10, end: 4000, phases: [[600, "fall"], [3000, "help"], [4000, "back"]] }
+  };
+
+  function lerp(a, b, f) {
+    return a + (b - a) * f;
+  }
+
+  // p = real value at the start, q = real value of this tick, c = place of the cut.
+  function eventDisplay(name, te, p, q, c) {
+    var low;
+    switch (name) {
+      case "rueckwaerts":
+        return te < 3200 ? lerp(100, 0, te / 3200) : lerp(0, q, (te - 3200) / 1200);
+      case "rueckschlag":
+        if (te < 250) return lerp(p, 20, te / 250);
+        return te < 1500 ? 20 : lerp(20, q, (te - 1500) / 2500);
+      case "falschesende":
+        return te < 2600 ? 100 : lerp(100, q, (te - 2600) / 1000);
+      case "ueberlauf":
+        if (te < 1800) return lerp(p, 107, te / 1800);
+        return te < 3200 ? 107 : lerp(107, q, (te - 3200) / 1000);
+      case "schnitt":
+        if (te < 800) return p;
+        return te < 3400 ? c : lerp(c, q, (te - 3400) / 1200);
+      case "stolpern":
+        low = Math.max(0, p - 6);
+        if (te < 600) return lerp(p, low, te / 600);
+        return te < 3000 ? low : lerp(low, q, (te - 3000) / 1000);
+      default:
+        return q;
+    }
+  }
+
+  function eventSayCount(cfg, name) {
+    var says = cfg && cfg.says ? cfg.says[name] : null;
+    if (name === "restzeit") return Array.isArray(says) && says.length ? says : [3];
+    return typeof says === "number" && says > 0 ? says : 3;
+  }
+
+  // The display curve of the one event of a load. See plan.md for the phases; tick() returns the view of one moment.
+  function createEventRunner(o) {
+    var name = o.name || "";
+    var plan = EVENT_PLAN[name] || null;
+    var state = plan ? "wait" : "done";
+    var frozen = typeof o.freezeAt === "number";
+    var te = 0;
+    var lastNow = 0;
+    var p = 0;
+    var c = 0;
+    var index = 0;
+    var parts = 1;
+
+    function view(st, phase, real, say, piece, cut, display) {
+      var d = clampTo(display === undefined ? real : display, 0, 107);
+      return {
+        state: st,
+        active: st === "run" && !frozen,
+        name: name,
+        phase: phase,
+        display: d,
+        pct: Math.round(d),
+        say: say,
+        piece: piece,
+        cut: cut
+      };
+    }
+
+    function tick(now, inp) {
+      var real = inp.real;
+      if (state === "done") return view("done", "done", real, null, null, null);
+      if (state === "wait") {
+        if (!(real >= plan.from && real < o.scene.punchAt && !inp.punched && !inp.busy)) {
+          return view("wait", "wait", real, null, null, null);
+        }
+        state = "run";
+        p = real;
+        c = Math.max(0, p - (inp.figPct || 0) - sceneGap(p, o.scene));
+        te = frozen ? clampTo(o.freezeAt, 0, EVENT_MAX_MS) : 0;
+        if (name === "restzeit") {
+          var seq = eventSayCount(o.cfg, name);
+          index = Math.min(seq.length - 1, Math.floor(o.rnd() * seq.length));
+          parts = seq[index];
+        } else {
+          var count = eventSayCount(o.cfg, name);
+          index = Math.min(count - 1, Math.floor(o.rnd() * count));
+        }
+        if (o.onStart) o.onStart();
+      } else {
+        // The time of a troll pause is not event time: the first tick after it counts nothing.
+        var dt = state === "pause" ? 0 : Math.max(0, now - lastNow);
+        if (inp.busy) {
+          state = "pause";
+          lastNow = now;
+          return view("pause", "pause", real, null, null, null);
+        }
+        state = "run";
+        if (!frozen) te += dt;
+      }
+      lastNow = now;
+      var end = name === "restzeit" ? parts * REST_PART_MS : plan.end;
+      if (te >= end) {
+        state = "done";
+        return view("done", "done", real, null, null, null);
+      }
+      var phase = plan.phases[plan.phases.length - 1][1];
+      for (var i = 0; i < plan.phases.length; i++) {
+        if (te < plan.phases[i][0]) {
+          phase = plan.phases[i][1];
+          break;
+        }
+      }
+      var part = 0;
+      if (name === "falschesende") part = te < 1800 ? 0 : 1;
+      else if (name === "restzeit") part = Math.min(parts - 1, Math.floor(te / REST_PART_MS));
+      var cutting = name === "schnitt" && phase !== "cut";
+      return view("run", phase, real, { index: index, part: part },
+        cutting ? { left: c, width: p - c } : null, cutting ? c : null,
+        eventDisplay(name, te, p, real, c));
+    }
+
+    return { tick: tick };
+  }
+
+  // Text of #sceneSay: falschesende and restzeit have lists per entry (one text per part).
+  function eventText(t, name, say) {
+    if (!say) return "";
+    var entry = t["event_" + name + "_says"][say.index];
+    return name === "falschesende" || name === "restzeit" ? entry[say.part] : entry;
+  }
+
+  // Who stands where and what they do: walk, stand, look around, event, punch line (once, for good).
+  function createScene(o) {
+    var lastReal = null;
+    var lastChange = 0;
+    var punched = false;
+    var end = "";
+    var prev = "";
+    var looks = 0;
+    var look = "";
+    function update(now, inp) {
+      if (lastReal === null || inp.real !== lastReal) {
+        lastReal = inp.real;
+        lastChange = now;
+      }
+      var state;
+      var nextAt = null;
+      if (punched) {
+        state = "punch";
+      } else if (inp.eventOn) {
+        state = "event";
+      } else if (inp.real >= o.punchAt) {
+        punched = true;
+        end = o.end || SCENE_ENDS[Math.min(SCENE_ENDS.length - 1, Math.floor(o.rnd() * SCENE_ENDS.length))];
+        state = "punch";
+      } else {
+        var d = now - lastChange;
+        if (d < o.walkMs) {
+          state = "walk";
+          nextAt = lastChange + o.walkMs;
+        } else if (d < o.idleMs) {
+          state = "stand";
+          nextAt = lastChange + o.idleMs;
+        } else {
+          state = "look";
+        }
+      }
+      if (state === "look") {
+        if (prev !== "look") {
+          look = looks % 2 === 0 ? "pfeifen" : "messer";
+          looks++;
+        }
+      } else {
+        look = "";
+      }
+      prev = state;
+      return { state: state, look: look, end: end, nextAt: nextAt };
+    }
+    return { update: update };
+  }
+
   return {
+    EVENT_NAMES: EVENT_NAMES,
+    SCENE_ENDS: SCENE_ENDS,
+    EVENT_MAX_MS: EVENT_MAX_MS,
+    eventChance: eventChance,
+    createEventStore: createEventStore,
+    rollEvent: rollEvent,
+    beginLoad: beginLoad,
+    sceneDemo: sceneDemo,
+    sceneGap: sceneGap,
+    sceneLayout: sceneLayout,
+    createEventRunner: createEventRunner,
+    eventText: eventText,
+    createScene: createScene,
     debugLine: debugLine,
     mapSizeClass: mapSizeClass,
     createProgress: createProgress,
