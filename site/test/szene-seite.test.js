@@ -93,6 +93,69 @@ test("style: over track, fill without transition, say line, detective and piece"
   assert.ok(/ph-fall[^{]*\.piece[^{]*\{[^}]*translateY/.test(css) || /\.piece[^{]*ph-fall/.test(css), "piece falls in ph-fall");
 });
 
+// ---- Verdrahtung in app.js (Quelltextpruefung; das Verhalten im Browser misst B-T6)
+var app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+
+function fnBody(src, name) {
+  var start = src.indexOf("function " + name + "(");
+  assert.ok(start >= 0, "function " + name);
+  var open = src.indexOf("{", start);
+  var depth = 0;
+  for (var i = open; i < src.length; i++) {
+    if (src.charAt(i) === "{") depth++;
+    else if (src.charAt(i) === "}" && --depth === 0) return src.slice(open, i + 1);
+  }
+  throw new Error("unbalanced " + name);
+}
+
+test("renderBar replaces renderProgress, runs on performance.now and drives runner, scene and layout", function () {
+  assert.ok(!/renderProgress/.test(app));
+  var body = fnBody(app, "renderBar");
+  ["runner.tick(", "scene.update(", "Core.sceneLayout(", "Core.eventText(", "v.active", "s.nextAt", "trollBusy()", "resetBarScene("]
+    .forEach(function (s) { assert.ok(body.indexOf(s) >= 0, s); });
+  assert.ok(!/\bDate\b/.test(body), "no Date in renderBar");
+  assert.ok(/window\.performance\.now\(\)/.test(app));
+  assert.ok(/punched:\s*lastScene\.state === "punch"/.test(body));
+});
+
+test("the page reads the demo parameters only through Core.sceneDemo and counts loads through beginLoad", function () {
+  assert.ok(/Core\.sceneDemo\(demo, query\)/.test(app));
+  assert.ok(!/query\.(event|ende|pct|eventAt)\b/.test(app));
+  assert.ok(/Core\.beginLoad\(/.test(app) && /Core\.createEventStore\(/.test(app));
+  assert.ok(/onStart:\s*load\.started/.test(app) && /freezeAt:\s*demoScene\.eventAt/.test(app) && /forced:\s*demoScene\.event/.test(app));
+  assert.ok(/end:\s*demoScene\.end/.test(app));
+});
+
+test("barFrame ends in renderBar, the troll busy test and the scene reset exist", function () {
+  assert.ok(/renderBar\(/.test(fnBody(app, "barFrame")));
+  assert.ok(/button !== null && button\.barIdle\(\) >= 0/.test(fnBody(app, "trollBusy")));
+  var reset = fnBody(app, "resetBarScene");
+  assert.ok(/stopSceneClock\(\)/.test(reset));
+  var clock = fnBody(app, "stopSceneClock");
+  assert.ok(/cancelAnimationFrame/.test(clock) && /clearTimeout/.test(clock));
+  assert.ok(/#piece|"piece"|pieceEl/.test(reset));
+});
+
+test("resetBarScene runs when the event is done and on every demo restart, before beginLoad", function () {
+  assert.ok(/state === "done"[^}]*resetBarScene\(/.test(fnBody(app, "renderBar")));
+  var restart = app.slice(app.indexOf("function restart()"));
+  restart = restart.slice(0, restart.indexOf("setInterval"));
+  assert.ok(restart.indexOf("resetBarScene(") >= 0 && restart.indexOf("startLoad(") > restart.indexOf("resetBarScene("));
+});
+
+test("the flee keeps off the scene and the say line; the game keeps scene and event running", function () {
+  var locked = fnBody(app, "lockedRects");
+  assert.ok(locked.indexOf('$("scene")') >= 0 && locked.indexOf('$("sceneSay")') >= 0);
+  var game = fnBody(app, "enterGame");
+  assert.ok(!/resetBarScene|sceneTimer|sceneRaf/.test(game), "enterGame leaves the scene timers alone");
+});
+
+test("the demo run: client info holds 4 s, a fixed pct stops the run", function () {
+  var demoFn = app.slice(app.indexOf("function playDemo()"));
+  assert.ok(/demoScene\.pct !== null/.test(demoFn));
+  assert.ok(/Sending client info/.test(demoFn));
+});
+
 test("style: nothing the game browser (CEF 86) cannot do", function () {
   assert.ok(!/accent-color/.test(css));
   assert.ok(!/(^|[\s;{])inset\s*:/m.test(css));

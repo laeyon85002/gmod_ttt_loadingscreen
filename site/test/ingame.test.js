@@ -35,7 +35,7 @@ function fakeEl(id, reg) {
   var attrs = {};
   var cls = {};
   var e = {
-    id: id, style: {}, children: [], firstChild: null, parentNode: null, textContent: "", value: "50",
+    id: id, style: {}, children: [], firstChild: null, parentNode: id === "fill" ? { className: "", offsetWidth: 0 } : null, textContent: "", value: "50",
     attrs: attrs, disabled: false, tabIndex: 0,
     className: "",
     classList: {
@@ -52,7 +52,7 @@ function fakeEl(id, reg) {
     addEventListener: function (type) { reg.el.push(id + ":" + type); },
     removeEventListener: function () {},
     getBoundingClientRect: function () { return { left: 0, top: 0, width: 100, height: 20 }; },
-    querySelector: function () { return null; },
+    querySelector: function () { return fakeEl("fig", reg); },
     querySelectorAll: function () { return []; },
     focus: function () {},
     getContext: function () { return null; }
@@ -90,6 +90,7 @@ function load(search, store) {
     clearTimeout: function () {},
     requestAnimationFrame: function () { reg.raf++; return reg.raf; },
     cancelAnimationFrame: function () {},
+    performance: { now: function () { return 1000; } },
     localStorage: { getItem: function (k) { return store && store[k] !== undefined ? store[k] : null; }, setItem: function () {} }
   };
   var ctx = {
@@ -112,7 +113,7 @@ function load(search, store) {
 }
 
 test("A2: in game mode volume, troll and dialog are hidden and the button is only a display", function () {
-  var p = load("?demo=1&ingame=1&troll=flucht,rutsch&music=0");
+  var p = load("?demo=1&ingame=1&troll=flucht,rutsch&music=0&event=aus");
   ["volume", "troll", "trollDlg", "soundChip"].forEach(function (id) { assert.ok(hidden(p.els[id]), id + " hidden"); });
   var b = p.els.musicBtn;
   assert.strictEqual(b.disabled, true);
