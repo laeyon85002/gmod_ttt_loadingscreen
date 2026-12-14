@@ -387,17 +387,17 @@ test("A3 expiring mute: through the button prank the player is muted and comes b
   assert.ok(views.length >= 2);
 });
 
-test("A3 loading mute: the bar runs fast to 99 percent and stays there", function () {
+test("A3 loading mute: the bar runs slowly to 99 percent and stays there", function () {
   assert.strictEqual(Core.loadingPercent(0), 0);
   var last = -1;
-  for (var ms = 0; ms <= 20000; ms += 100) {
+  for (var ms = 0; ms <= 30000; ms += 100) {
     var p = Core.loadingPercent(ms);
     assert.ok(p >= last && p <= 99 && p === Math.floor(p), ms + " " + p);
     last = p;
   }
-  assert.strictEqual(Core.loadingPercent(4000), 99);
+  assert.strictEqual(Core.loadingPercent(26000), 99);
   assert.strictEqual(Core.loadingPercent(1e9), 99);
-  assert.ok(Core.loadingPercent(1000) > 50, "fast at the start");
+  assert.ok(Core.loadingPercent(1000) < 20, "slow at the start (spec 007, addendum R9)");
   assert.strictEqual(Core.loadingPercent(-5), 0);
   assert.strictEqual(Core.loadingPercent(NaN), 0);
 });
@@ -412,7 +412,7 @@ test("A3 loading mute: the click shows the bar, a click on the bar says almost t
   assert.strictEqual(troll.view().bar, -1);
   troll.click();
   assert.strictEqual(troll.view().bar, 0);
-  assert.strictEqual(troll.tick(10000), 99);
+  assert.strictEqual(troll.tick(30000), 99);
   assert.strictEqual(troll.view().bar, 99);
   troll.barClick();
   assert.strictEqual(troll.view().note, "Fast geschafft.");

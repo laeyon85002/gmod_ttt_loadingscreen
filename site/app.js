@@ -188,9 +188,54 @@
   var flee = null;
   var stopAnimation = null;
 
-  function setGain(v, noSave) {
+  // Spec 009: in the game the pill is a display only (GMod switches the mouse off for the page).
+  var gameDetailsSeen = false;
+  var gameEntered = false;
+  var docListeners = [];
+
+  function onDoc(type, fn) {
+    document.addEventListener(type, fn, false);
+    docListeners.push({ type: type, fn: fn });
+  }
+
+  function isGame() {
+    return Core.playMode({ demo: demo, ingame: query.ingame, gameDetails: gameDetailsSeen }) === "game";
+  }
+
+  // Takes every control away: sliders, pranks, listeners. The music itself stays (stored on/off, volume of GMod, floor).
+  function enterGame() {
+    if (gameEntered) return;
+    gameEntered = true;
+    if (stopAnimation) stopAnimation();
+    for (var i = 0; i < docListeners.length; i++) document.removeEventListener(docListeners[i].type, docListeners[i].fn, false);
+    docListeners = [];
+    stopBar();
+    if (noteTimer) window.clearTimeout(noteTimer);
+    noteTimer = null;
+    button = null;
+    flee = null;
+    pillHome();
+    clearBox($("troll"));
+    clearBox($("trollDlg"));
+    show("volume", false);
+    show("troll", false);
+    show("trollDlg", false);
+    show("trollNote", false);
+    var btn = $("musicBtn");
+    btn.disabled = true;
+    btn.setAttribute("tabindex", "-1");
+    btn.setAttribute("aria-disabled", "true");
+    btn.setAttribute("aria-pressed", "false");
+    $("soundChip").classList.add("display");
+    show("soundChip", false);
+    if (music) renderMusic();
+  }
+
+  // quiet: the jitter shakes the volume all the time, the loading bar of the mute prank does not follow that.
+  function setGain(v, noSave, quiet) {
     if (music) music.setGain(v, noSave);
     renderMusic();
+    if (button && !quiet) button.gainChanged();
   }
 
   // Stores the value that is audible right now (a cancelled glide would otherwise leave an older one saved).
@@ -266,7 +311,7 @@
       drag = { sx: e.clientX, sy: e.clientY, w: bar.getBoundingClientRect().width || 1 };
       e.preventDefault();
     }, false);
-    document.addEventListener("mousemove", function (e) {
+    onDoc("mousemove", function (e) {
       if (!drag) return;
       var dx = (e.clientX - drag.sx) / drag.w;
       var dy = (e.clientY - drag.sy) / drag.w;
@@ -274,7 +319,7 @@
       var f = len > 0.5 ? 0.5 / len : 1;
       place(Math.min(1, Math.max(0, x + dx * f)), -dy * f * drag.w);
     }, false);
-    document.addEventListener("mouseup", function (e) {
+    onDoc("mouseup", function (e) {
       if (!drag) return;
       var w = drag.w;
       var pull = Core.throwPull((e.clientX - drag.sx) / w, -(e.clientY - drag.sy) / w);
@@ -342,7 +387,7 @@
     }, false);
   }
 
-  // Left louder: pushing to the left makes it louder (200 percent at the far left, minGain at the far right), the display shows the percent.
+  // Left louder: pushing to the left makes it louder (200 percent at the far left, 100 percent at the far right, never below), the display shows the percent.
   // Prankees only (nothing is saved), so the boost above 1 is allowed here and nowhere else.
   function buildLeftLouder(box) {
     var wrap = el("div", "ll");
@@ -381,13 +426,13 @@
       drag = { sx: e.clientX, w: bar.getBoundingClientRect().width || 1 };
       e.preventDefault();
     }, false);
-    document.addEventListener("mousemove", function (e) {
+    onDoc("mousemove", function (e) {
       if (!drag) return;
       var v = gum.move((e.clientX - drag.sx) / drag.w);
       ballPlace(ball, v);
       setGain(v, true);
     }, false);
-    document.addEventListener("mouseup", function () {
+    onDoc("mouseup", function () {
       if (!drag) return;
       drag = null;
       gum.release();
@@ -403,7 +448,7 @@
   // Jitter: the knob shakes by a few percent all the time, never below minGain. One requestAnimationFrame loop, only while the page is visible.
   function buildJitter(box) {
     var input = sliderInput(box);
-    var jitter = Core.createJitter({ rnd: Math.random, min: CONFIG.troll.minGain, amp: 0.05, intervalMs: 60 });
+    var jitter = Core.createJitter({ rnd: Math.random, min: CONFIG.troll.minGain, amp: Core.JITTER_AMP, intervalMs: 60 });
     var base = music.gain();
     jitter.setBase(base);
     input.value = String(Math.round(base * 100));
@@ -421,7 +466,7 @@
       var v = jitter.step(dt, false);
       if (v !== null) {
         input.value = String(Math.round(v * 100));
-        setGain(v, true);
+        setGain(v, true, true);
       }
       id = window.requestAnimationFrame(frame);
     }
@@ -430,7 +475,7 @@
       last = 0;
       id = window.requestAnimationFrame(frame);
     }
-    document.addEventListener("visibilitychange", function () {
+    onDoc("visibilitychange", function () {
       if (document.hidden) {
         if (id) window.cancelAnimationFrame(id);
         id = 0;
@@ -456,7 +501,7 @@
       e.preventDefault();
       if (Core.shyGrabbable(pos)) held = true;
     }, false);
-    document.addEventListener("mousemove", function (e) {
+    onDoc("mousemove", function (e) {
       var now = new Date().getTime();
       if (!held && now - lastShy < 30) return;
       lastShy = now;
@@ -482,7 +527,7 @@
       ballPlace(ball, pos);
       setGain(pos, true);
     }, false);
-    document.addEventListener("mouseup", function () {
+    onDoc("mouseup", function () {
       held = false;
     }, false);
   }
@@ -680,6 +725,11 @@
       more.textContent = v.second;
       box.appendChild(more);
     }
+    if (v.louder) {
+      var extra = el("div", "tfield second");
+      extra.textContent = v.louder;
+      box.appendChild(extra);
+    }
     paintBar(v.bar, v.barSay);
   }
 
@@ -806,7 +856,7 @@
     });
     if (kind === "flucht") {
       flee = Core.createFlee({ near: CONFIG.troll.fleeNear, edge: CONFIG.troll.fleeEdge, rnd: Math.random });
-      document.addEventListener("mousemove", onMouseMove, false);
+      onDoc("mousemove", onMouseMove, false);
     }
   }
 
@@ -815,6 +865,16 @@
     if (!music || trollOn || (planApplied && !plan.troll)) return;
     planApplied = true;
     if (stopAnimation) stopAnimation();
+    if (isGame()) {
+      // Only the music rule stays: the trolled hear at least minGain. No slider, no prank button.
+      if (plan.troll) {
+        trollOn = true;
+        music.setReadOnly(true);
+        music.setFloor(CONFIG.troll.minGain);
+      }
+      enterGame();
+      return;
+    }
     funSlider = plan.slider;
     buildSlider(plan.slider);
     if (plan.troll) {
@@ -865,13 +925,21 @@
     });
     // Without GameDetails (browser, demo) the volume counts as 0.5.
     music.setVolume(undefined);
-    $("musicBtn").addEventListener("click", onMusicClick, false);
     var vol = $("volume");
     vol.value = String(Math.round(music.gain() * 100));
-    vol.addEventListener("input", function () { music.setGain(Number(vol.value) / 100); renderMusic(); }, false);
+    if (!isGame()) {
+      $("musicBtn").addEventListener("click", onMusicClick, false);
+      vol.addEventListener("input", function () {
+        music.setGain(Number(vol.value) / 100);
+        renderMusic();
+        if (button) button.gainChanged();
+      }, false);
+    }
     music.start();
     renderMusic();
     maybeTroll();
+    // The demo with ?ingame=1 is the game from the start; maybeTroll has taken the controls away then.
+    if (isGame()) enterGame();
   }
 
   function setLanguage(value) {
@@ -890,7 +958,14 @@
     $("fill").style.width = v + "%";
   }
 
-  window.GameDetails = function (servername, serverurl, mapname, maxplayers, steamid, gamemode, volume, language) {
+  // The hook of GMod. Only a call from outside (the real game) counts for the mode; the demo calls gameDetails directly.
+  window.GameDetails = function () {
+    gameDetailsSeen = true;
+    if (isGame()) enterGame();
+    return gameDetails.apply(window, arguments);
+  };
+
+  function gameDetails(servername, serverurl, mapname, maxplayers, steamid, gamemode, volume, language) {
     if (language) setLanguage(language);
     if (music && volume !== undefined && volume !== null) music.setVolume(volume);
     if (mapname) {
@@ -906,7 +981,7 @@
       if (loaded) fetchPlayer();
     }
     layout();
-  };
+  }
 
   window.SetFilesTotal = function (total) {
     progress.setTotal(total);
@@ -1416,7 +1491,7 @@
   }
 
   function playDemo() {
-    window.GameDetails("SuperSport1988", "", query.m || "ttt_talsperre", 16, query.s || DEMO_ID, "terrortown", 0.5, query.lang || "de");
+    gameDetails("SuperSport1988", "", query.m || "ttt_talsperre", 16, query.s || DEMO_ID, "terrortown", 0.5, query.lang || "de");
     var files = ["materials/talsperre/beton_01.vtf", "models/props/turbine.mdl", "sound/ttt/alarm.wav", "maps/ttt_talsperre.bsp"];
     var total = 140;
     var needed = total;
