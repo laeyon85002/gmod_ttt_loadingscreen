@@ -73,7 +73,8 @@ var CONFIG = {
     weapon_ttt_sipistol: { de: "Schallpistole", en: "Silenced pistol" },
     weapon_ttt_phammer: { de: "Poltergeist", en: "Poltergeist" }
   },
-  gamemodeNames: { terrortown: "TTT2" },
+  // Base roles of TTT2: first in their group on the roles tile (spec 005), in this order.
+  roleBase: ["innocent", "detective", "traitor"],
   // Sources: img/bg/SOURCES.md. Entry: a path, or { src, x, zoom } to keep the motif left of the tile column on the right:
   // x = horizontal position in percent (0 left edge, 100 right edge), zoom = enlargement 1 to 1.35 around that point.
   // The first entry is also the CSS start image (style.css .bg-a, same x and zoom).

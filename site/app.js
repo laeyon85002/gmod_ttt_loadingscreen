@@ -22,7 +22,7 @@
   var steamId = Core.isSteamId64(query.s) ? query.s : "";
   var loaded = false;
   var fetchedPlayer = false;
-  var state = { profile: null, activity: null, facts: null, online: null };
+  var state = { profile: null, activity: null, facts: null, online: null, roles: null };
   var mapTechnical = CONFIG.serverName;
   var mapKnown = false;
   var mapDisplay = null;
@@ -1081,6 +1081,86 @@
     layout();
   }
 
+  // ---------------------------------------------------------------- roles tile (spec 005)
+
+  // Draws the mode pill and one row per group with all role pills, measures them (everything by getBoundingClientRect, so
+  // pills and row are rounded alike) and cuts each group to `rows` rows with a "+x" pill whose tooltip names the rest.
+  // Returns whether any group was cut. Texts only by textContent, colours only as the checked numbers of Core.rolesView.
+  var ROLE_ROWS_MAX = 8;
+
+  function renderRoles(rows) {
+    var view = Core.rolesView(state.roles, lang, CONFIG.roleBase);
+    if (!view || rows < 0) {
+      show("rolesCard", false);
+      return false;
+    }
+    show("rolesCard", true);
+    $("modePill").textContent = view.mode === null ? "" : view.mode;
+    show("modePill", view.mode !== null);
+    var box = $("roleGroups");
+    box.textContent = "";
+    // rows 0: folded up to the heading, "+x" counts every role, the tooltip names them.
+    var foldedMore = $("roleMore");
+    show("roleMore", rows === 0);
+    show("roleGroups", rows > 0);
+    if (rows === 0) {
+      var all = [];
+      for (var fg = 0; fg < view.groups.length; fg++) {
+        for (var fr = 0; fr < view.groups[fg].roles.length; fr++) all.push(view.groups[fg].roles[fr].label);
+      }
+      foldedMore.textContent = "+" + all.length;
+      foldedMore.setAttribute("title", all.join(", "));
+      return true;
+    }
+    var cut = false;
+    var margin = 0;
+    for (var g = 0; g < view.groups.length; g++) {
+      var group = view.groups[g];
+      var row = document.createElement("div");
+      row.className = "rolegrp";
+      var title = document.createElement("b");
+      title.className = "grpname";
+      title.textContent = t["roles_group_" + group.key];
+      var list = document.createElement("div");
+      list.className = "rolelist";
+      row.appendChild(title);
+      row.appendChild(list);
+      box.appendChild(row);
+      var pills = [];
+      for (var i = 0; i < group.roles.length; i++) {
+        var pill = document.createElement("span");
+        pill.className = "rolepill";
+        pill.textContent = group.roles[i].label;
+        pill.style.backgroundColor = group.roles[i].bg;
+        pill.style.color = group.roles[i].fg;
+        list.appendChild(pill);
+        pills.push(pill);
+      }
+      if (!margin) margin = parseFloat(window.getComputedStyle(pills[0]).marginRight) || 0;
+      var widths = [];
+      for (var w = 0; w < pills.length; w++) widths.push(pills[w].getBoundingClientRect().width + margin);
+      var more = document.createElement("span");
+      more.className = "rolepill more";
+      more.textContent = "+88";
+      list.appendChild(more);
+      var moreWidth = more.getBoundingClientRect().width + margin;
+      var shown = Core.fitPills(widths, list.getBoundingClientRect().width, rows, moreWidth);
+      if (shown >= pills.length) {
+        list.removeChild(more);
+        continue;
+      }
+      cut = true;
+      var rest = [];
+      for (var r = shown; r < pills.length; r++) {
+        list.removeChild(pills[r]);
+        rest.push(group.roles[r].label);
+      }
+      more.textContent = "+" + rest.length;
+      more.setAttribute("title", rest.join(", "));
+    }
+    return cut;
+  }
+
   // ---------------------------------------------------------------- online list
 
   function lastVisibleCard() {
@@ -1132,22 +1212,21 @@
 
   // Shows as many rows as fit below the other cards; the last place becomes "+N more". When not even one
   // row fits, the card disappears.
-  function renderOnline() {
+  // Rows the online list would like (all players in the demanded rows), 0 without a list.
+  function onlineWanted() {
     var first = Core.onlineView(state.online, CONFIG.onlineMax);
-    if (!first) {
+    return first ? Core.onlineRows(first.tiles.length + first.more, CONFIG.onlineMax) : 0;
+  }
+
+  // Draws the online list with exactly `rows` rows; 0 hides the card.
+  function renderOnlineRows(rows) {
+    var view = rows >= 1 ? Core.onlineView(state.online, rows) : null;
+    if (!view) {
       show("onlineCard", false);
       return;
     }
-    var rows = Core.onlineRows(first.tiles.length + first.more, CONFIG.onlineMax);
     show("onlineCard", true);
-    while (rows >= 1) {
-      var view = Core.onlineView(state.online, rows);
-      if (!view) break;
-      drawOnline(view);
-      if (columnFits()) return;
-      rows--;
-    }
-    show("onlineCard", false);
+    drawOnline(view);
   }
 
   // Fixes the height of the changing cards, then fits the online list. Called whenever something changes.
@@ -1157,7 +1236,15 @@
     var texts = factList.texts();
     var factIdx = 0;
     if ((" " + $("factCard").className + " ").indexOf(" hide ") === -1 && texts.length) factIdx = fixHeight($("fact"), texts);
-    renderOnline();
+    // The roles come first, the online list keeps at least one row; the roles tile folds up to its heading ("+x") only when the room is
+    // short, the rest of the room goes to the online list (Core.planColumn, spec 005 S1).
+    var plan = Core.planColumn(function (roleRows, onlineRows) {
+      renderRoles(roleRows);
+      renderOnlineRows(onlineRows);
+      return columnFits();
+    }, onlineWanted(), ROLE_ROWS_MAX);
+    renderRoles(plan.roleRows);
+    renderOnlineRows(plan.onlineRows);
     if (pin) {
       sayings.pin(sayIdx);
       factList.pin(factIdx);
@@ -1295,6 +1382,13 @@
     });
   }
 
+  function fetchRoles() {
+    getJson("/v1/roles", function (data) {
+      state.roles = data && typeof data === "object" ? data : null;
+      layout();
+    });
+  }
+
   function fetchFacts() {
     getJson("/v1/facts", function (data) {
       state.facts = data && typeof data === "object" ? data : null;
@@ -1307,6 +1401,7 @@
     fetchPlayer();
     fetchMap();
     fetchOnline();
+    fetchRoles();
     fetchFacts();
     if (demo) playDemo();
     layout();
@@ -1322,6 +1417,50 @@
     var players = [];
     for (var i = 0; i < n; i++) players.push({ name: DEMO_NAMES[i], avatar: "", staff: i === 0 || i === 4 });
     return { players: players, count: n };
+  }
+
+  // Roles of the demo: ?demo=1&roles=few (default) | many | none. Entry: name, team, de, en (both may be missing), colour.
+  function demoRole(name, team, de, en, r, g, b) {
+    var role = { name: name, color: [r, g, b] };
+    if (team) role.team = team;
+    if (de) role.de = de;
+    if (en) role.en = en;
+    return role;
+  }
+
+  function demoRoles() {
+    if (query.roles === "none") return null;
+    var list = [
+      demoRole("innocent", "innocents", "Unschuldiger", "Innocent", 80, 173, 59),
+      demoRole("detective", "innocents", "Detektiv", "Detective", 31, 77, 191),
+      demoRole("traitor", "traitors", "Verräter", "Traitor", 209, 43, 39),
+      demoRole("jester", "jesters", "Narr", "Jester", 245, 48, 155),
+      demoRole("serialkiller", "serialkillers", "Serienmörder", "Serial Killer", 49, 105, 109)
+    ];
+    if (query.roles === "many") {
+      list = list.concat([
+        demoRole("sheriff", "innocents", "Sheriff", "Sheriff", 170, 120, 60),
+        demoRole("medic", "innocents", "Sanitäter", "Medic", 0, 170, 150),
+        demoRole("banker", "innocents", "Bankier", "Banker", 255, 230, 0),
+        demoRole("sniffer", "innocents", "Schnüffler", "Sniffer", 120, 90, 60),
+        demoRole("survivalist", "innocents", "Überlebender", "Survivalist", 60, 140, 90),
+        demoRole("paladin", "innocents", "Paladin", "Paladin", 90, 150, 220),
+        demoRole("defective", "innocents", "Defektiv", "Defective", 120, 20, 160),
+        demoRole("spy", "innocents", "Spion", "Spy", 200, 200, 210),
+        demoRole("marshal", "innocents", "Marschall", "Marshal", 40, 60, 110),
+        demoRole("hitman", "traitors", "Auftragskiller", "Hitman", 150, 30, 30),
+        demoRole("mesmerist", "traitors", "Hypnotiseur", "Mesmerist", 190, 80, 200),
+        demoRole("thief", "traitors", "Dieb", "Thief", 60, 60, 70),
+        demoRole("ghost", "traitors", "Geist", "Ghost", 15, 15, 20),
+        demoRole("jackal", "jackals", "Schakal", "Jackal", 0, 190, 230),
+        demoRole("pirate_captain", "pirates", "", "", 230, 120, 20),
+        demoRole("amnesiac", "amnesiacs", "Amnesiker", "Amnesiac", 130, 130, 130),
+        demoRole("unknown_role", "", "", "", 91, 94, 99),
+        demoRole("wildcard", "", "Joker", "Wildcard", 255, 100, 0),
+        demoRole("extremely_long_role_name_demo_ab", "bystanders", "Außergewöhnlich langer Rollenname", "Extremely long role name", 100, 180, 120)
+      ]);
+    }
+    return { mode: "TTT2", roles: list };
   }
 
   // Sample answers of the service for ?demo=1 (state: full, crowded, partial, offline).
@@ -1352,6 +1491,7 @@
     if (path === "/v1/online") {
       return demoState === "crowded" ? demoOnline(24) : demoState === "full" ? demoOnline(16) : { players: [], count: 0 };
     }
+    if (path === "/v1/roles") return demoRoles();
     if (path === "/v1/facts") {
       var now = new Date();
       return {

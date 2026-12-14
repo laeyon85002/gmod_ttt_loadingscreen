@@ -178,7 +178,7 @@ test("A9 R9: the page wires it: the slider calls gainChanged, the extra sentence
   assert.ok(/button\.gainChanged\(/.test(appSrc), "the page tells the prank about the slider");
   assert.ok(/v\.louder/.test(appSrc), "the page draws the extra sentence");
   ["style.css", "config.js", "lang.js", "core.js", "app.js"].forEach(function (f) {
-    assert.ok(htmlSrc.indexOf(f + "?v=018") >= 0, f);
+    assert.ok(htmlSrc.indexOf(f + "?v=019") >= 0, f);
   });
   assert.ok(htmlSrc.indexOf("?v=016") < 0);
 });
