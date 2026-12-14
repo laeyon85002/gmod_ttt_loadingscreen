@@ -70,7 +70,7 @@ test("spec 005: the page writes role texts with textContent only and measures wi
   assert.ok(/\/v1\/roles/.test(app), "the roles are fetched from /v1/roles");
 });
 
-test("spec 005 S1: layout lets Core.planColumn decide, the online list first, the roles tile folds up", function () {
+test("spec 005 S1: layout lets Core.planColumn decide: roles first, the online list keeps a row, the tile folds up only when short", function () {
   var app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
   var start = app.indexOf("function layout()");
   var body = app.slice(start, app.indexOf("\n  }\n", start));

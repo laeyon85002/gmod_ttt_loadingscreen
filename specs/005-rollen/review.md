@@ -150,7 +150,7 @@ Gesamturteil: mergebar nach Behebung. Noch nicht behoben, Seite nicht gemergt.
 
 ### Behoben auf der Seite (2026-12-14)
 
-- S1 behoben in d013f42 (Leons Entscheidung: Online-Liste hat Vorrang, mindestens eine Reihe). `Core.planColumn`; Tests `site/test/rolesplan.test.js` (planColumn, Messtabelle `rolesplan.measured.json`), `page.test.js` (layout nutzt planColumn). Online-Reihen crowded, none/many: 1920x1080 4/3, 1366x768 4/3, 2560x1080 3/1, 3440x1440 3/1, 1920x800 2/1, 1600x600 2/2 (Rollenkachel dort verborgen).
+- S1 behoben in d013f42, korrigiert im Folgecommit (Leons Entscheidung: Rollen zuerst, die Online-Liste behaelt mindestens eine Reihe; erst eine Online-Reihe, dann so viele Pillenreihen wie passen, der Rest an die Online-Liste; Rueckfall Kopfzeile, dann verborgen). `Core.planColumn`; Tests `site/test/rolesplan.test.js` (planColumn, Messtabelle `rolesplan.measured.json`), `page.test.js` (layout nutzt planColumn). Reihen crowded/many, Online / Rollen: 1920x1080 2/1, 1366x768 1/1, 2560x1080 1/Kopfzeile, 3440x1440 1/Kopfzeile, 1920x800 1/Kopfzeile, 1600x600 2/verborgen.
 - S2 behoben in d013f42, Test `roles.test.js` "fitPills: tolerance of 0.05 pixel (S2)".
 - S3 behoben in d013f42, Test `roles.test.js` "S3: a name of underscores only ...".
 - S4 behoben in d013f42, Test `roles.test.js` "S4: the roles are sorted first ...".

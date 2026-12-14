@@ -586,22 +586,29 @@ var Core = (function () {
     return 0;
   }
 
-  // Plan of the right column (S1, spec 005): the online list comes first and keeps at least one row, the roles tile folds up
-  // to its heading when the room is short, and gets as many pill rows as fit in what the online list leaves.
+  // Plan of the right column (S1, spec 005, Leon 2026-12-14): the roles come first, the online list keeps at least one row.
+  // Order: one online row, then as many pill rows as fit (at most roleRowsMax), what is left goes to the online list (at most
+  // onlineWanted). Fallbacks: the roles tile folds up
+  // to its heading, then is hidden.
   // fits(roleRows, onlineRows) says whether the column fits: roleRows 0 = folded (heading and "+x"), -1 = tile hidden.
   // Returns { roleRows, onlineRows }; the tile is hidden only when the online list cannot keep a row beside the heading.
   function planColumn(fits, onlineWanted, roleRowsMax) {
     var wanted = onlineWanted >= 1 ? Math.floor(onlineWanted) : 0;
     var top = roleRowsMax >= 1 ? Math.floor(roleRowsMax) : 0;
-    var online = wanted;
-    while (online >= 1 && !fits(0, online)) online--;
-    if (online < 1 && !(wanted < 1 && fits(0, 0))) {
-      online = wanted;
-      while (online >= 1 && !fits(-1, online)) online--;
-      return { roleRows: -1, onlineRows: online };
-    }
+    var first = wanted >= 1 ? 1 : 0;
     var rows = 0;
-    while (rows < top && fits(rows + 1, online)) rows++;
+    while (rows < top && fits(rows + 1, first)) rows++;
+    if (rows < 1) {
+      if (fits(0, first)) {
+        rows = 0;
+      } else if (fits(-1, first)) {
+        rows = -1;
+      } else {
+        return { roleRows: -1, onlineRows: 0 };
+      }
+    }
+    var online = first;
+    while (online < wanted && fits(rows, online + 1)) online++;
     return { roleRows: rows, onlineRows: online };
   }
 

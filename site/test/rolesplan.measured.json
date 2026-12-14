@@ -1,8 +1,8 @@
 [
-  { "size": "1920x1080", "none": 4, "many": 3, "roles": "folded" },
-  { "size": "1366x768", "none": 4, "many": 3, "roles": "folded" },
-  { "size": "2560x1080", "none": 3, "many": 1, "roles": "folded" },
-  { "size": "3440x1440", "none": 3, "many": 1, "roles": "folded" },
-  { "size": "1920x800", "none": 2, "many": 1, "roles": "folded" },
-  { "size": "1600x600", "none": 2, "many": 2, "roles": "hidden" }
+  { "size": "1920x1080", "online": 2, "roles": 1 },
+  { "size": "1366x768", "online": 1, "roles": 1 },
+  { "size": "2560x1080", "online": 1, "roles": "folded" },
+  { "size": "3440x1440", "online": 1, "roles": "folded" },
+  { "size": "1920x800", "online": 1, "roles": "folded" },
+  { "size": "1600x600", "online": 2, "roles": "hidden" }
 ]

@@ -1236,8 +1236,8 @@
     var texts = factList.texts();
     var factIdx = 0;
     if ((" " + $("factCard").className + " ").indexOf(" hide ") === -1 && texts.length) factIdx = fixHeight($("fact"), texts);
-    // The online list comes first and keeps at least one row; the roles tile folds up to its heading ("+x") when the room is
-    // short and gets as many pill rows as fit in what is left (Core.planColumn, spec 005 S1).
+    // The roles come first, the online list keeps at least one row; the roles tile folds up to its heading ("+x") only when the room is
+    // short, the rest of the room goes to the online list (Core.planColumn, spec 005 S1).
     var plan = Core.planColumn(function (roleRows, onlineRows) {
       renderRoles(roleRows);
       renderOnlineRows(onlineRows);
