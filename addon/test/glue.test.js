@@ -105,7 +105,7 @@ const FAKE_GMOD = String.raw`
   end
   function GetConVar(name)
     if _cv[name] == nil then return nil end
-    return { GetBool = function() return _cv[name] == true end }
+    return { GetBool = function() return _cv[name] == true end, GetInt = function() return tonumber(_cv[name]) or 0 end }
   end
   cvars = { AddChangeCallback = function(name, fn, id)
     _cvcb[name] = _cvcb[name] or {}
@@ -204,6 +204,35 @@ gt("the autorun loads every part and a missing config disables reporting", async
   `);
   assert.deepEqual(r.slice(0, 3), [0, 0, true]);
   assert.match(r[3], /no config\.json/);
+});
+
+gt("Leon 2026-12-14: a server on another port (MapForge smoke run) does not report", async ({ L }) => {
+  const r = await L.run(`
+    _cv["hostport"] = 27118
+    startAddon()
+    return { #_http, _timers["loadingscreen_report"] == nil, _log[1] }
+  `);
+  assert.deepEqual(r.slice(0, 2), [0, true]);
+  assert.match(r[2], /port 27118/);
+});
+
+gt("Leon 2026-12-14: the server on 27015 or on the port of config.json reports", async ({ L }) => {
+  const plain = await L.run(`
+    _cv["hostport"] = 27015
+    startAddon()
+    return _timers["loadingscreen_report"] ~= nil
+  `);
+  assert.equal(plain, true);
+});
+
+gt("Leon 2026-12-14: port in config.json moves the reporting server", async ({ L }) => {
+  const r = await L.run(`
+    _json["CFG"].port = 27020
+    _cv["hostport"] = 27020
+    startAddon()
+    return _timers["loadingscreen_report"] ~= nil
+  `);
+  assert.equal(r, true);
 });
 
 gt("a tick sends the play time first, then the extras with the minutes per map", async ({ L, parsed }) => {

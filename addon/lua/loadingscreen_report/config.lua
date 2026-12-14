@@ -25,6 +25,18 @@ return function(ctx)
 			return nil
 		end
 
+		-- Only the real server reports (Leon 2026-12-14): MapForge smoke runs and other test servers start
+		-- from the same install with the same config.json, but on another port.
+		local wanted = tonumber(parsed.port) or 27015
+		local hostport = GetConVar("hostport")
+		local port = hostport and hostport:GetInt() or nil
+
+		if port and port ~= wanted then
+			ctx.Log("server port " .. port .. " is not the reporting port " .. wanted .. ", reporting disabled")
+
+			return nil
+		end
+
 		return {
 			url = string.TrimRight(parsed.url, "/"),
 			token = parsed.token,
