@@ -73,3 +73,9 @@ Auf dem Ladebalken läuft eine kleine Szene. Ein Innocent läuft an der Spitze d
   - Sprüche in de und en vollständig.
 - **A4:** Vorschaubilder je Ereignis in der Mitte des Ablaufs, dazu 1920×1080 und 1280×720 bei 0 %, 40 %, 90 % und 100 % sowie bei jeder Pointe. Gemessen wird, dass nichts Prozentzahl, Status und Kartennamen überdeckt.
 - **A5 (Leon):** Abnahme im Browser per Demo, bei der der Fortschritt in etwa 20 s durchläuft.
+
+## Entscheidungen Leon (2026-12-14)
+
+- Die Pointe (Innocent dreht sich um, Traitor sticht) kommt bei 90 % statt 100 %, weil der echte Balken im Spiel höchstens 93 % zeigt.
+- Sprüche, Restzeit und Pointen-Text stehen in einer Zeile unter dem Balken, die Figuren laufen in einer eigenen Spur darüber. Kartenname und Prozentzeile rücken dafür höchstens etwa 1 vh nach oben.
+- Umfang laut Plan etwa 900 Zeilen: Stufe L, Review Opus high.
