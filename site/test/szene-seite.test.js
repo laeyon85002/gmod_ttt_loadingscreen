@@ -161,3 +161,10 @@ test("style: nothing the game browser (CEF 86) cannot do", function () {
   assert.ok(!/(^|[\s;{])inset\s*:/m.test(css));
   assert.ok(!/(^|[\s;{])(row-|column-)?gap\s*:/m.test(css));
 });
+
+test("Leon 2026-12-14: the figures walk right on the bar, no gap between track and bar", function () {
+  var rule = /\.barwrap\s*\{([^}]*)\}/.exec(css);
+  assert.ok(rule, ".barwrap rule");
+  var m = /margin-top:\s*([^;]+);/.exec(rule[1]);
+  assert.ok(!m || /^0(px|vh)?$/.test(m[1].trim()), "no margin between the figure track and the bar: " + (m && m[1]));
+});

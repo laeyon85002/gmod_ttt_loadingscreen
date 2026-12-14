@@ -36,7 +36,7 @@ body { font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #eef; backgr
 
 /* Bar scene (spec 008): a track of figures above the bar, one say line below it. app.js sets the position (translateX) of the
    figures and the state classes on #scene: walk, stand, look look-<kind>, punch end-<end>, event ev-<name> ph-<phase>. */
-.barwrap { position: relative; margin-top: 1.4vh; }
+.barwrap { position: relative; margin-top: 0; } /* Leon 2026-12-14: the figures walk right on the bar */
 .track.over { overflow: visible; }
 .fill.ev { transition: none; }
 .scene { position: relative; height: var(--fig); }
