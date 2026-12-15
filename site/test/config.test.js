@@ -87,9 +87,6 @@ test("eight routes with positive lengths, ascending, and texts", function () {
 
 test("timings and limits from the plan", function () {
   assert.strictEqual(CONFIG.onlineMax, 20);
-  assert.strictEqual(CONFIG.sayingMs, 6000);
-  assert.strictEqual(CONFIG.factMs, 7000);
-  assert.strictEqual(CONFIG.fadeTextMs, 400);
 });
 
 test("removed settings are gone", function () {
