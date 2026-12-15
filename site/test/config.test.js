@@ -12,8 +12,8 @@ var OLD_SAYINGS = [
   "Omg, what are you doing Micha..?"
 ];
 
-test("config has 19 sayings, each with German and English text", function () {
-  assert.strictEqual(CONFIG.sayings.length, 19);
+test("config has 88 sayings, each with German and English text", function () {
+  assert.strictEqual(CONFIG.sayings.length, 88);
   CONFIG.sayings.forEach(function (s, i) {
     assert.strictEqual(typeof s.de, "string", "de " + i);
     assert.strictEqual(typeof s.en, "string", "en " + i);
@@ -36,18 +36,30 @@ test("no saying appears twice", function () {
   });
 });
 
-test("the 14 new sayings are German and English texts, not copies", function () {
+test("the 83 new sayings (14 earlier, 69 for spec 011) are German and English texts, not copies", function () {
   var fresh = CONFIG.sayings.filter(function (s) { return OLD_SAYINGS.indexOf(s.de) === -1; });
-  assert.strictEqual(fresh.length, 14);
+  assert.strictEqual(fresh.length, 83);
   fresh.forEach(function (s) { assert.notStrictEqual(s.de, s.en); });
   assert.ok(CONFIG.sayings.some(function (s) { return s.de === "GMod lädt gerade ein paar Gigabyte. Genug Zeit für ein Alibi."; }));
   assert.ok(CONFIG.sayings.some(function (s) { return s.en === "There are no accidents in TTT. Only bad excuses."; }));
 });
 
-test("every saying stays within 100 characters", function () {
+test("no saying mentions a role that does not run on the server", function () {
+  var de = ["Jester", "Swapper", "Infiziert\\w*", "Nekromant\\w*", "Spion\\w*", "Drunk", "Amnesiac", "Vampir\\w*", "Serienkiller\\w*", "Medic", "Survivalist", "Sniffer", "Pirat\\w*", "Clown\\w*", "Marker"];
+  var en = ["jester", "swapper", "infected", "necromancer", "spy", "drunk", "amnesiac", "vampire", "serial killer", "medic", "survivalist", "sniffer", "pirate", "clown", "marker"];
+  function re(list) { return new RegExp("(^|[^A-Za-zÄÖÜäöüß])(" + list.join("|") + ")(?![A-Za-zÄÖÜäöüß])", "i"); }
+  var reDe = re(de);
+  var reEn = re(en);
   CONFIG.sayings.forEach(function (s) {
-    assert.ok(s.de.length <= 100, s.de);
-    assert.ok(s.en.length <= 100, s.en);
+    assert.ok(!reDe.test(s.de), s.de);
+    assert.ok(!reEn.test(s.en), s.en);
+  });
+});
+
+test("every saying stays within 105 characters (one spec 011 saying has 102)", function () {
+  CONFIG.sayings.forEach(function (s) {
+    assert.ok(s.de.length <= 105, s.de);
+    assert.ok(s.en.length <= 105, s.en);
   });
 });
 

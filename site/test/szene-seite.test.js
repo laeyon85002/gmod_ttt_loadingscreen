@@ -28,9 +28,9 @@ function slice(from, to) {
 
 test("cache version 021 on all five files, no 020 left", function () {
   ["config.js", "lang.js", "core.js", "app.js"].forEach(function (f) {
-    assert.ok(html.indexOf('<script src="' + f + '?v=021"></script>') >= 0, f);
+    assert.ok(html.indexOf('<script src="' + f + '?v=022"></script>') >= 0, f);
   });
-  assert.ok(html.indexOf('<link rel="stylesheet" href="style.css?v=021">') >= 0);
+  assert.ok(html.indexOf('<link rel="stylesheet" href="style.css?v=022">') >= 0);
   assert.ok(!/\?v=020/.test(html));
 });
 
