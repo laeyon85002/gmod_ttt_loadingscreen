@@ -1039,7 +1039,7 @@
     lastScene = s;
     $("pct").textContent = v.pct + " %";
     var fill = $("fill");
-    fill.style.width = v.display + "%";
+    fill.style.transform = "scaleX(" + v.display / 100 + ")";
     fill.className = v.state === "run" ? "fill ev" : "fill";
     fill.parentNode.className = v.display > 100 ? "track over" : "track";
     var sceneEl = $("scene");

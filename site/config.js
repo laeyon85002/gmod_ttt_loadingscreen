@@ -172,7 +172,7 @@ var CONFIG = {
     { src: "img/bg/wallpapercave-39.jpg", x: 95, zoom: 1.1 }
   ],
   logo: "img/logo.jpg",
-  backgroundMs: 8000,
+  backgroundMs: 20000,
   fadeMs: 1500,
   // At most this many places in the online list (four rows of five).
   onlineMax: 20,

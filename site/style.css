@@ -31,8 +31,9 @@ body { font-family: "Segoe UI", "Ubuntu", Arial, sans-serif; color: #eef; backgr
 .stat { font-size: max(12px, .9vw); color: #cfc8e8; text-align: right; max-width: 36vw; }
 .stat span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat .file { font-family: Consolas, monospace; color: #8d86a8; font-size: max(11px, .75vw); margin-top: .4vh; min-height: 1.3em; }
-.track { height: 1vh; min-height: 6px; background: rgba(255, 255, 255, .12); border-radius: 1vh; overflow: hidden; }
-.fill { height: 100%; width: 0; background: linear-gradient(90deg, #6b33c9, #b07cff); box-shadow: 0 0 20px #8f55ee; transition: width .3s; }
+.track { height: 1vh; min-height: 6px; background: rgba(255, 255, 255, .12); border-radius: 1vh; overflow: hidden; box-shadow: 0 0 20px rgba(143, 85, 238, .45); }
+/* Spec 013: the fill is as wide as the track and grows by scaleX (app.js sets the factor), so no layout per frame. The glow sits on the fixed track. */
+.fill { height: 100%; width: 100%; background: linear-gradient(90deg, #6b33c9, #b07cff); transform: scaleX(0); transform-origin: left; will-change: transform; transition: transform .3s; }
 
 /* Bar scene (spec 008): a track of figures above the bar, one say line below it. app.js sets the position (translateX) of the
    figures and the state classes on #scene: walk, stand, look look-<kind>, punch end-<end>, event ev-<name> ph-<phase>. */
