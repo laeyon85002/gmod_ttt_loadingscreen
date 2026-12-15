@@ -42,49 +42,28 @@
 
   // ---------------------------------------------------------------- rotating texts
 
-  // Shows the entries of a list one after the other in random rounds with a soft fade.
-  function makeRotator(el, ms) {
+  // Shows one random entry of a list; it changes only when a new list arrives (spec 012), never by time.
+  function makeRotator(el) {
     var list = [];
     var shuffle = Core.createShuffle(0, Math.random);
-    var pinned = false;
-
-    function showNext(fade) {
-      if (!list.length) return;
-      var text = list[shuffle.next()];
-      if (!fade) {
-        el.textContent = text;
-        return;
-      }
-      el.className = "out";
-      setTimeout(function () {
-        el.textContent = text;
-        el.className = "";
-      }, CONFIG.fadeTextMs);
-    }
-
-    setInterval(function () {
-      if (!pinned && list.length > 1) showNext(true);
-    }, ms);
 
     return {
       set: function (next) {
         list = next;
         shuffle = Core.createShuffle(list.length, Math.random, list.indexOf(el.textContent));
-        el.className = "";
-        showNext(false);
+        if (list.length) el.textContent = list[shuffle.next()];
       },
       texts: function () {
         return list;
       },
       pin: function (index) {
-        pinned = true;
         if (index >= 0 && index < list.length) el.textContent = list[index];
       }
     };
   }
 
-  var sayings = makeRotator($("saying"), CONFIG.sayingMs);
-  var factList = makeRotator($("fact"), CONFIG.factMs);
+  var sayings = makeRotator($("saying"));
+  var factList = makeRotator($("fact"));
 
   // Sets the element to the height of its tallest text so that nothing below it moves when the text changes.
   // Returns the index of the tallest text.

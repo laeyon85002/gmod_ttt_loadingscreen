@@ -229,7 +229,6 @@ h3 .rolepill.more { margin: 0 0 0 .35vw; letter-spacing: 0; text-transform: none
 
 /* The height of the changing texts is set by app.js to the tallest text, so nothing below ever moves. */
 .fact p { font-size: .9vw; line-height: 1.4; transition: opacity .4s; }
-.fact p.out, .saying b.out { opacity: 0; }
 
 .saying { display: flex; align-items: center; padding: 1.4vh 1.4vw; }
 .saying b::before { content: attr(data-open); color: #9d6cf0; font-weight: 800; }

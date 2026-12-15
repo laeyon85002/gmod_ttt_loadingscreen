@@ -174,9 +174,6 @@ var CONFIG = {
   logo: "img/logo.jpg",
   backgroundMs: 8000,
   fadeMs: 1500,
-  sayingMs: 6000,
-  factMs: 7000,
-  fadeTextMs: 400,
   // At most this many places in the online list (four rows of five).
   onlineMax: 20,
   requestTimeoutMs: 3000,
