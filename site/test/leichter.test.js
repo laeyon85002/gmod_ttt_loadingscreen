@@ -21,11 +21,15 @@ function jpegWidth(buf) {
   return -1;
 }
 
-test("every background is at most 150 KB and 1920 px wide", function () {
+// Three very detailed images would need quality below 40 at 150 KB; Leon allowed 250 KB for them (2026-12-15).
+var LARGER = ["gmod-collection.jpg", "wallpapercave-22.jpg", "wallpapercave-33.jpg"];
+
+test("every background is at most 150 KB (three named ones 250 KB) and 1920 px wide", function () {
   CONFIG.backgrounds.forEach(function (b) {
     var file = path.join(__dirname, "..", Core.backgroundFrame(b).src);
     var buf = fs.readFileSync(file);
-    assert.ok(buf.length <= 150 * 1024, file + " " + buf.length + " bytes");
+    var limit = LARGER.indexOf(path.basename(file)) >= 0 ? 250 : 150;
+    assert.ok(buf.length <= limit * 1024, file + " " + buf.length + " bytes");
     var w = jpegWidth(buf);
     assert.ok(w > 0 && w <= 1920, file + " width " + w);
   });
